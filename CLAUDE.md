@@ -14,8 +14,8 @@ pnpm typecheck
 pnpm lint               # eslint from the repo root (layer rules apply by path)
 pnpm depcruise          # layering enforcement — must stay green
 pnpm verify             # all of the above
-pnpm --filter @trusplex/web dev      # dashboard on :3000 (admin/admin on first run)
-pnpm --filter @trusplex/worker dev   # propagation poller
+pnpm --filter @trusplex/web dev      # dashboard on :3000 (admin/admin on first run) — the only required process
+pnpm --filter @trusplex/worker dev   # OPTIONAL local cron-equivalent; hosted deployments cron GET /api/heartbeat instead (ADR-0008)
 pnpm --filter @trusplex/mcp dev      # MCP agent surface (stdio)
 ```
 

@@ -1,18 +1,36 @@
 /**
- * The job runner. The worker app owns the loop (spec §9.2); the engine
- * owns the work. One job type exists in this slice: DNS propagation
- * checks. `tick()` is idempotent and safe to call from tests, the worker
- * interval, or an ad-hoc "check now" button.
+ * The job runner (ADR-0008). The ENGINE owns the work; nothing owns the
+ * loop. `tick()` is the single idempotent unit of background work — DNS
+ * propagation checks in this slice — and every scheduler drives the same
+ * method:
+ *
+ *   - hosted: a platform cron hits the web app's /api/heartbeat
+ *   - local:  the optional worker calls it on an interval
+ *   - tests / "check now" buttons: call it directly
+ *
+ * Overlapping invocations in one process coalesce into the single in-flight
+ * run; a cross-process double-tick merely re-reads a due change (attempts
+ * advance, state stays correct) — the design assumption is at-least-once
+ * scheduling, never exactly-once.
  */
 
 import type { Logger } from "@trusplex/kernel";
 import type { DnsService } from "./dns.js";
 import type { PropagationChecker } from "./propagation.js";
 
+export interface TickResult {
+  /** Due changes processed by this run. */
+  checked: number;
+  /** Changes still propagating after this run. */
+  pending: number;
+}
+
 export class JobRunner {
   private readonly dns: DnsService;
   private readonly checker: PropagationChecker;
   private readonly logger: Logger;
+  /** Coalesces overlapping heartbeats into one run per process. */
+  private inFlight: Promise<TickResult> | null = null;
 
   constructor(options: {
     dns: DnsService;
@@ -24,8 +42,19 @@ export class JobRunner {
     this.logger = options.logger;
   }
 
-  /** Runs every due propagation check once. Returns how many were checked. */
-  async tick(now: Date = new Date()): Promise<number> {
+  /**
+   * Runs every due propagation check once. Concurrent callers share the
+   * in-flight run — hammering the heartbeat cannot multiply work.
+   */
+  tick(now: Date = new Date()): Promise<TickResult> {
+    if (this.inFlight) return this.inFlight;
+    this.inFlight = this.run(now).finally(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  private async run(now: Date): Promise<TickResult> {
     const due = this.dns
       .changes({ pendingOnly: true })
       .filter((change) => new Date(change.nextCheckAt) <= now);
@@ -46,6 +75,9 @@ export class JobRunner {
         });
       }
     }
-    return due.length;
+    return {
+      checked: due.length,
+      pending: this.dns.changes({ pendingOnly: true }).length,
+    };
   }
 }

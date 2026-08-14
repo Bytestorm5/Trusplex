@@ -181,8 +181,19 @@ describe("propagation tracking", () => {
 
     // Not due yet → nothing checked; due → confirmed.
     const later = new Date(Date.now() + 10_000);
-    const checked = await engine.jobs.tick(later);
-    expect(checked).toBe(1);
+    const result = await engine.jobs.tick(later);
+    expect(result.checked).toBe(1);
+    expect(result.pending).toBe(0);
+    expect(engine.dns.getChange(change.id).status).toBe("confirmed");
+
+    // Heartbeat idempotency (ADR-0008): overlapping ticks coalesce, and a
+    // follow-up tick with nothing due does no work.
+    const [a, b] = await Promise.all([
+      engine.jobs.tick(later),
+      engine.jobs.tick(later),
+    ]);
+    expect(a).toEqual(b);
+    expect((await engine.jobs.tick(later)).checked).toBe(0);
     expect(engine.dns.getChange(change.id).status).toBe("confirmed");
   });
 });

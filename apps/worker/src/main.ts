@@ -1,7 +1,9 @@
 /**
- * The worker: a plain Node process that owns long-running work — today the
- * DNS propagation poller, next reconciliation passes and uptime checks
- * (spec §9.2). Apps read the environment; the engine never does.
+ * The worker: OPTIONAL local cron-equivalent (ADR-0008). It calls the same
+ * idempotent `engine.jobs.tick()` the web app's /api/heartbeat exposes —
+ * run it alongside `next dev` for hands-free propagation checks, or skip
+ * it entirely and point any cron at the heartbeat URL. Nothing depends on
+ * this process existing.
  */
 
 import { join } from "node:path";
@@ -29,8 +31,12 @@ async function main(): Promise<void> {
     if (stopping) return;
     inFlight = engine.jobs
       .tick()
-      .then((checked) => {
-        if (checked > 0) console.info(`[worker] ran ${checked} propagation check(s)`);
+      .then((result) => {
+        if (result.checked > 0) {
+          console.info(
+            `[worker] ran ${result.checked} propagation check(s), ${result.pending} still pending`,
+          );
+        }
       })
       .catch((error) => console.error("[worker] tick failed", error));
   }, TICK_INTERVAL_MS);

@@ -32,4 +32,5 @@ export {
   type RoleId,
 } from "./auth/index.js";
 export { PropagationChecker, normalise, type ExpectedState } from "./propagation.js";
+export type { TickResult } from "./jobs.js";
 export { TokenBucketLimiter } from "./ratelimit.js";

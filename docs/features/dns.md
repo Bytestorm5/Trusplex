@@ -24,7 +24,9 @@ Each call: authorizes (`trusplex.dns.write`, or `trusplex.dns.delete` for delete
 
 ## Propagation
 
-A change starts `propagating` with an expected state (`name`/`type`/`content`, or "gone" for deletes). The worker's job runner polls DNS-over-HTTPS against multiple public resolvers (Cloudflare + Google by default) and marks the change `confirmed` when **every reachable resolver agrees**, or `timed_out` after ~20 minutes. Observations ("1.1.1.1 sees 203.0.113.9", "8.8.8.8 still answers old value") are kept on the change and shown in the zone view. `engine.dns.getChange(id)` / the `get_dns_change` MCP tool answer "has it landed yet?".
+A change starts `propagating` with an expected state (`name`/`type`/`content`, or "gone" for deletes). `engine.jobs.tick()` polls DNS-over-HTTPS against multiple public resolvers (Cloudflare + Google by default) and marks the change `confirmed` when **every reachable resolver agrees**, or `timed_out` after ~20 minutes. Observations ("1.1.1.1 sees 203.0.113.9", "8.8.8.8 still answers old value") are kept on the change and shown in the zone view. `engine.dns.getChange(id)` / the `get_dns_change` MCP tool answer "has it landed yet?".
+
+Who calls `tick()` is a deployment choice, not an architecture one (ADR-0008): hosted, any cron hitting `GET /api/heartbeat` (idempotent, token-protected); locally, the optional worker process or a manual curl. Nothing depends on a resident process.
 
 ## Extensions
 

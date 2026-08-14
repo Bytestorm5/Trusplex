@@ -17,15 +17,18 @@ The only vendor connector in this slice is **Cloudflare**. The structure is the 
 pnpm install
 pnpm build
 
-# dashboard (Next.js) — http://localhost:3000
+# dashboard (Next.js) — http://localhost:3000. This is the only required process.
 pnpm --filter @trusplex/web dev
 
-# worker (propagation checks) — separate terminal
+# OPTIONAL — local cron-equivalent for background work (propagation checks).
+# Skip it and hit the heartbeat instead; nothing depends on this process.
 pnpm --filter @trusplex/worker dev
 
-# agent surface (MCP over stdio)
+# OPTIONAL — agent surface (MCP over stdio) for Claude/agent integrations
 pnpm --filter @trusplex/mcp dev
 ```
+
+**Background work** runs wherever the dashboard runs (ADR-0008): `GET /api/heartbeat` is one idempotent tick of all pending work. Hosted, point any cron at it — Vercel cron, a GitHub Actions schedule, an uptime pinger — every minute is plenty, and set `TRUSPLEX_HEARTBEAT_TOKEN` so only your scheduler can call it (`Authorization: Bearer <token>`, or `?token=` if the cron can't set headers). Locally, either run the worker above or just `curl localhost:3000/api/heartbeat` when curious.
 
 Sign in with **`admin` / `admin`**. You will be forced to change it immediately — the default credential is not a credential.
 
