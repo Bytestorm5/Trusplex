@@ -1,0 +1,115 @@
+/**
+ * Alfiz wiring: the permission catalog, the application (standalone org
+ * root over our JSON storage driver), the typed client, and the seeded
+ * roles. Permissions live in code beside what they gate — publishing and
+ * role composition come with Alfiz for free once more teams exist
+ * (https://www.alfiz.dev).
+ */
+
+import { defineCatalog, createAlfizClient, parentPointerResolver } from "@alfiz/core";
+import { createApplication } from "@alfiz/application";
+import type { JsonStore } from "../store/json-store.js";
+import { jsonStorageDriver } from "./alfiz-driver.js";
+
+export const ORG_SCOPE = "trusplex.org:root";
+export const projectScope = (projectId: string) => `trusplex.project:${projectId}`;
+
+export const catalog = defineCatalog({
+  namespaces: ["trusplex"],
+  permissions: {
+    "trusplex.accounts.read": { scopes: ["trusplex.org"] },
+    "trusplex.accounts.manage": { scopes: ["trusplex.org"] },
+    "trusplex.bindings.manage": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.dns.read": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.dns.write": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.dns.delete": {
+      destructive: true,
+      scopes: ["trusplex.org", "trusplex.project"],
+    },
+    "trusplex.domains.search": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.domains.register": {
+      destructive: true,
+      scopes: ["trusplex.org", "trusplex.project"],
+    },
+    "trusplex.audit.read": { scopes: ["trusplex.org"] },
+    "trusplex.users.manage": { scopes: ["trusplex.org"] },
+    "trusplex.auth.manage": { scopes: ["trusplex.org"] },
+  },
+  scopeTypes: {
+    "trusplex.org": { parent: null },
+    "trusplex.project": { parent: "trusplex.org" },
+  },
+});
+
+export type TrusplexCatalog = typeof catalog;
+
+/** Well-known role ids — seeded by id so infra and UI agree on identity. */
+export const ROLES = {
+  admin: "role_admin",
+  operator: "role_operator",
+  viewer: "role_viewer",
+} as const;
+
+export function createAlfiz(store: JsonStore) {
+  const app = createApplication({
+    catalog,
+    storage: jsonStorageDriver(store),
+    // Every project hangs off the org root — checks at project scope walk up.
+    ancestry: parentPointerResolver((scope) =>
+      scope.startsWith("trusplex.project:") ? ORG_SCOPE : null,
+    ),
+  });
+  const client = createAlfizClient({ catalog, provider: app });
+  return { app, client };
+}
+
+export type AlfizRuntime = ReturnType<typeof createAlfiz>;
+
+/** Idempotent role seeding. */
+export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
+  const provenance = { kind: "system", note: "engine boot seed" } as const;
+  const wanted: Array<{ id: string; name: string; description: string; patterns: string[] }> = [
+    {
+      id: ROLES.admin,
+      name: "Admin",
+      description: "Full control, including user, access, and connection management.",
+      patterns: ["trusplex.*", "alfiz_internal.*"],
+    },
+    {
+      id: ROLES.operator,
+      name: "Operator",
+      description: "Day-to-day web operations: DNS, domain search and registration.",
+      patterns: [
+        "trusplex.dns.*",
+        "trusplex.domains.*",
+        "trusplex.accounts.read",
+        "trusplex.audit.read",
+      ],
+    },
+    {
+      id: ROLES.viewer,
+      name: "Viewer",
+      description: "Read-only, plus domain search.",
+      patterns: [
+        "trusplex.dns.read",
+        "trusplex.accounts.read",
+        "trusplex.audit.read",
+        "trusplex.domains.search",
+      ],
+    },
+  ];
+  const existing = new Set((await app.listRoles()).map((role) => role.id));
+  for (const role of wanted) {
+    if (!existing.has(role.id)) {
+      await app.createRole(
+        {
+          id: role.id,
+          name: role.name,
+          description: role.description,
+          patterns: role.patterns,
+        },
+        provenance,
+      );
+    }
+  }
+}

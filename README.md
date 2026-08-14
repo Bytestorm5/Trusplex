@@ -1,0 +1,79 @@
+# trusplex
+
+**One contract over every provider. One dashboard for the operator. One surface the agent can actually see.**
+
+Trusplex is a provider-agnostic control plane for web operations. Every provider in your stack sits behind one typed contract; the same normalized state drives the dashboard, the worker, and an agent surface that can read your whole project and write to it safely.
+
+This repository is the **precedent-setting first slice**: the monorepo structure, layering rules, and enforcement that every later capability and connector will follow — plus two working features chosen to be deliberately different kinds of problem:
+
+- **Domain search** — mostly in-house: candidate generation, direct ICANN RDAP lookups, DNS-presence probing, trademark screening, merged with availability answers from every connected registrar that can give one. Registration goes through the one connection the user names.
+- **DNS** — practically a passthrough: display the records for a domain, route automatically to the connection that holds the zone, pass edits through — then track propagation until public resolvers agree, and expose the same edit path programmatically (`engine.dns.requestEdit`) for the rest of the codebase.
+
+The only vendor connector in this slice is **Cloudflare**. The structure is the point; more connectors come with time.
+
+## Quickstart
+
+```sh
+pnpm install
+pnpm build
+
+# dashboard (Next.js) — http://localhost:3000
+pnpm --filter @trusplex/web dev
+
+# worker (propagation checks) — separate terminal
+pnpm --filter @trusplex/worker dev
+
+# agent surface (MCP over stdio)
+pnpm --filter @trusplex/mcp dev
+```
+
+Sign in with **`admin` / `admin`**. You will be forced to change it immediately — the default credential is not a credential.
+
+State lives in `./data/` (JSON store + encrypted credentials; see ADR-0004). Set `TRUSPLEX_DATA_DIR` and `TRUSPLEX_MASTER_KEY` (64 hex chars) in production; without them a data dir and key file are created on first boot.
+
+Add a Cloudflare connection under **Settings → Connections** with a scoped API token (verified before anything is stored). Add users, roles, and any OIDC-compliant SSO provider under **Settings → Access**.
+
+## Repository map
+
+```
+apps/
+  web/        Next.js dashboard — thin: server actions call the engine, nothing else
+  worker/     plain Node — propagation checks, future reconciliation & uptime
+  mcp/        agent surface — engine capabilities as MCP tools over stdio
+packages/
+  kernel/     zero-dependency contracts: envelope, errors, URNs, connector factory shapes
+  capabilities/
+    dns/                  Core schemas, verbs, declaration features, conformance suite
+    domain-registration/  same, for registrars
+    domain-search/        same, for search signals (implemented in-house)
+  connectors/
+    cloudflare/           dns (full write path) + domain_registration (honest about its gaps)
+  services/
+    domain-search/        the in-house T4 implementation — structurally a connector
+  registry/   capability ↔ connector resolution; the §8.6 account-resolution rules
+  engine/     state, credentials, accounts, bindings, audit, auth (password+OIDC+Alfiz), jobs
+  ui/         the Trusplex design system as typed React components + one stylesheet
+tooling/      shared tsconfig / eslint / vitest presets
+docs/         architecture spec, ADRs, feature docs
+.claude/skills/trusplex-design/   the design system as an agent skill
+```
+
+## The rules that matter
+
+1. **Layers point down**: `apps → engine → registry → connectors|services → capabilities → kernel`. A connector imports the kernel and the capabilities it implements — nothing else in the workspace. Mechanically enforced by `dependency-cruiser` (`pnpm depcruise`) and ESLint; CI blocks violations.
+2. **A connector is code; a Provider Account is data.** One operator with three Cloudflare accounts is the normal case. Everything — URNs, rate limits, declarations, audit — is account-scoped.
+3. **Ambiguity is an error.** A natural-key operation that resolves in more than one bound account raises `AmbiguousTargetError` listing every candidate. Nothing ever guesses, least of all the agent surface.
+4. **Conformance ships from the capability.** A connector either passes the capability's suite or it does not, and CI says which.
+5. **`raw` is always present.** Core is portable, `ext.*` is declared, and the untouched provider response never gets stripped.
+
+Read [`docs/architecture.md`](docs/architecture.md) for the full specification, [`docs/adr/`](docs/adr) for the decisions taken in this slice, and [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a PR.
+
+## Verification
+
+```sh
+pnpm verify   # build + typecheck + tests + lint + dependency-cruiser
+```
+
+## Auth & permissions
+
+Login is username/password (seeded `admin`/`admin`, forced change) plus any number of user-added OIDC providers (Okta, Entra, Google, Keycloak — anything with a discovery document). Authorization is [Alfiz](https://www.alfiz.dev): the permission catalog lives in code (`packages/engine/src/auth/alfiz.ts`), users hold role grants (`Admin`, `Operator`, `Viewer`), and every engine entry point — web, worker, MCP alike — checks the same gate. See [`docs/auth.md`](docs/auth.md).

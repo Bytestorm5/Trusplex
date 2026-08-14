@@ -1,0 +1,101 @@
+{
+  "accounts": [{ "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }],
+  "zones": [
+    {
+      "id": "9de4eb694c380d79845d35cd939cc7a7",
+      "name": "example.com",
+      "status": "active",
+      "paused": false,
+      "type": "full",
+      "name_servers": ["ada.ns.cloudflare.com", "rudy.ns.cloudflare.com"],
+      "account": { "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }
+    },
+    {
+      "id": "b1c9c2fa4d20b23cb54390e841c3e1f0",
+      "name": "acme-tools.dev",
+      "status": "pending",
+      "paused": false,
+      "type": "full",
+      "name_servers": [],
+      "account": { "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }
+    }
+  ],
+  "records": {
+    "9de4eb694c380d79845d35cd939cc7a7": [
+      {
+        "id": "372e67954025e0ba6aaa6d586b9e0b59",
+        "zone_id": "9de4eb694c380d79845d35cd939cc7a7",
+        "zone_name": "example.com",
+        "name": "example.com",
+        "type": "A",
+        "content": "203.0.113.7",
+        "proxiable": true,
+        "proxied": true,
+        "ttl": 1,
+        "comment": null,
+        "tags": [],
+        "created_on": "2025-01-14T00:00:00Z",
+        "modified_on": "2025-06-01T08:00:00Z"
+      },
+      {
+        "id": "4f2b9d1c3aa74be1a8f7d9c2b5e6a301",
+        "zone_id": "9de4eb694c380d79845d35cd939cc7a7",
+        "zone_name": "example.com",
+        "name": "www.example.com",
+        "type": "CNAME",
+        "content": "example.com",
+        "proxiable": true,
+        "proxied": true,
+        "ttl": 1,
+        "comment": "primary site",
+        "tags": ["team:web"],
+        "created_on": "2025-01-14T00:00:00Z",
+        "modified_on": "2025-01-14T00:00:00Z"
+      },
+      {
+        "id": "7c1e22a9f0d34c6f8b3a5d7e9f1b2c43",
+        "zone_id": "9de4eb694c380d79845d35cd939cc7a7",
+        "zone_name": "example.com",
+        "name": "_dmarc.example.com",
+        "type": "TXT",
+        "content": "v=DMARC1; p=none; rua=mailto:dmarc@example.com",
+        "proxiable": false,
+        "proxied": false,
+        "ttl": 3600,
+        "comment": null,
+        "tags": [],
+        "created_on": "2025-02-02T00:00:00Z",
+        "modified_on": "2025-02-02T00:00:00Z"
+      },
+      {
+        "id": "a90de1b1c3f14e2a9d4b6c8e0f2a3b54",
+        "zone_id": "9de4eb694c380d79845d35cd939cc7a7",
+        "zone_name": "example.com",
+        "name": "example.com",
+        "type": "MX",
+        "content": "mail.example.com",
+        "priority": 10,
+        "proxiable": false,
+        "proxied": false,
+        "ttl": 300,
+        "comment": null,
+        "tags": [],
+        "created_on": "2025-01-14T00:00:00Z",
+        "modified_on": "2025-01-14T00:00:00Z"
+      }
+    ],
+    "b1c9c2fa4d20b23cb54390e841c3e1f0": []
+  },
+  "registrarDomains": [
+    {
+      "id": "ea95132c15732412d22c1476fa83f27a",
+      "name": "example.com",
+      "expires_at": "2027-01-14T00:00:00Z",
+      "auto_renew": true,
+      "locked": true,
+      "current_registrar": "Cloudflare",
+      "status": "active",
+      "name_servers": ["ada.ns.cloudflare.com", "rudy.ns.cloudflare.com"]
+    }
+  ]
+}

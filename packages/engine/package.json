@@ -1,0 +1,39 @@
+{
+  "name": "@trusplex/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The engine layer: state, audit, credentials, provider accounts, instance pool, bindings, auth (password + OIDC + Alfiz), DNS write path with propagation, and the domain-search orchestrator.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@alfiz/application": "0.8.1",
+    "@alfiz/core": "0.8.1",
+    "@trusplex/capability-dns": "workspace:*",
+    "@trusplex/capability-domain-registration": "workspace:*",
+    "@trusplex/capability-domain-search": "workspace:*",
+    "@trusplex/connector-cloudflare": "workspace:*",
+    "@trusplex/kernel": "workspace:*",
+    "@trusplex/registry": "workspace:*",
+    "@trusplex/service-domain-search": "workspace:*",
+    "jose": "^6.2.8",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@trusplex/vitest-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

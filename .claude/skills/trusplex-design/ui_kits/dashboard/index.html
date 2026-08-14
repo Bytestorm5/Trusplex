@@ -1,0 +1,102 @@
+<!-- @dsCard group="Trusplex App" viewport="1440x860" name="Control plane" subtitle="Interactive: overview, dns records + linked-write dialog, portability ledger, audit, agent" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Trusplex — Control plane</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="../../_ds_bundle.js"></script>
+<script src="data.js"></script>
+<style>
+html,body{height:100%}
+.tpx-app{display:flex;height:100vh;min-height:640px}
+.mono{font-family:var(--font-mono);font-size:12.5px}
+.dim{color:var(--text-muted)}
+svg.lucide{width:15px;height:15px}
+.tpx-sidebar{width:var(--sidebar-w);flex:none;background:var(--surface-panel);border-right:1px solid var(--border-1);display:flex;flex-direction:column;padding:16px 10px}
+.tpx-side-brand{font:400 18px var(--font-mono);color:var(--fg-1);padding:2px 12px 14px}
+.tpx-side-brand b{font-weight:400;color:var(--accent)}
+.tpx-side-project{display:flex;align-items:center;gap:8px;background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:7px 10px;font:500 13px var(--font-sans);color:var(--text-heading);margin-bottom:14px;white-space:nowrap}
+.tpx-side-label{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted);padding:14px 12px 6px}
+.tpx-side-nav{overflow-y:auto;flex:1;min-height:0}
+.tpx-side-head{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;padding:14px 12px 6px;font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted);cursor:pointer}
+.tpx-side-head:hover{color:var(--text-heading)}
+.tpx-side-head .count{margin-left:auto;font:400 10px var(--font-mono);letter-spacing:0;opacity:0.7}
+.tpx-side-head .chev{display:inline-flex;transition:transform var(--dur-1) var(--ease)}
+.tpx-side-head .chev.open{transform:rotate(90deg)}
+.tpx-side-head svg.lucide{width:12px;height:12px}
+.tpx-nav{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:9px;width:100%;padding:6px 12px;border-radius:var(--radius-2);font:400 13px var(--font-sans);color:var(--text-body);cursor:pointer;margin-bottom:1px;white-space:nowrap}
+.tpx-nav .mono{font-size:12.5px}
+.tpx-nav:hover{background:var(--surface-raised);color:var(--text-heading)}
+.tpx-nav.on{background:var(--accent-soft);color:var(--accent-hover)}
+[data-theme="light"] .tpx-nav.on{color:var(--accent)}
+.tpx-theme-toggle{all:unset;display:flex;align-items:center;gap:8px;margin-top:auto;padding:8px 12px;border-radius:var(--radius-2);font:400 12.5px var(--font-sans);color:var(--text-muted);cursor:pointer}
+.tpx-theme-toggle:hover{background:var(--surface-raised);color:var(--text-heading)}
+.tpx-main{flex:1;overflow:auto;padding:28px 32px}
+.tpx-main-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.tpx-h1{font:var(--text-h1);color:var(--text-heading)}
+.tpx-h1.mono{font-size:24px}
+.tpx-sub{font:var(--text-small);color:var(--text-muted);margin-top:4px}
+.tpx-banner{display:flex;align-items:center;gap:12px;background:var(--danger-soft);border:1px solid var(--danger);border-radius:var(--radius-2);padding:10px 14px;margin-bottom:20px;font:var(--font-body)}
+.tpx-banner b{color:var(--text-heading);font-weight:600}
+.tpx-banner button{margin-left:auto}
+.tpx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tpx-cap-card{all:unset;box-sizing:border-box;background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-3);padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:border-color var(--dur-1) var(--ease)}
+.tpx-cap-card:hover{border-color:var(--border-2)}
+.tpx-cap-card-top{display:flex;align-items:center;justify-content:space-between}
+.tpx-cap-card-top .mono{color:var(--text-heading);font-size:13.5px}
+.tpx-cap-card-bot{font:var(--text-small);color:var(--text-muted)}
+.tpx-card--flush .tpx-card-body{overflow-x:auto}
+.tpx-table{width:100%;border-collapse:collapse}
+.tpx-table td,.tpx-table th{white-space:nowrap}
+.tpx-table th{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted);text-align:left;padding:10px 16px;border-bottom:1px solid var(--border-1)}
+.tpx-table td{padding:9px 16px;border-bottom:1px solid var(--border-1);font:var(--font-body);color:var(--text-body);vertical-align:middle}
+.tpx-table tr:last-child td{border-bottom:none}
+.tpx-table tr.attn td{background:var(--warn-soft)}
+.tpx-table tr:hover td{background:var(--surface-raised)}
+.tpx-table tr.attn:hover td{background:var(--warn-soft)}
+.tpx-diff{margin:0;background:var(--surface-page);border:1px solid var(--border-1);border-radius:var(--radius-2);padding:10px 12px;font:var(--font-code)}
+.tpx-diff .del{color:var(--danger)}
+.tpx-diff .add{color:var(--ok)}
+.tpx-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
+.tpx-stat{background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-3);padding:16px}
+.tpx-stat .k{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted)}
+.tpx-stat .v{font:400 30px var(--font-mono);color:var(--text-heading);margin-top:8px}
+.tpx-stat .s{font:var(--text-small);margin-top:4px}
+.tpx-agent-log{display:flex;flex-direction:column;gap:14px;max-width:720px}
+.tpx-agent-msg{background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-3);padding:14px 16px;font:var(--font-body)}
+.tpx-agent-msg.you{background:transparent}
+.tpx-agent-msg .who{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted);margin-bottom:8px}
+.tpx-agent-msg p{margin-bottom:6px}
+.tpx-agent-proposal{border:1px solid var(--accent-border);background:var(--accent-soft);border-radius:var(--radius-2);padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.tpx-agent-proposal .k{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--accent-hover)}
+[data-theme="light"] .tpx-agent-proposal .k{color:var(--accent)}
+</style></head><body><div id="root"></div>
+<script type="text/babel" src="Sidebar.jsx"></script>
+<script type="text/babel" src="OverviewScreen.jsx"></script>
+<script type="text/babel" src="DnsScreen.jsx"></script>
+<script type="text/babel" src="PortabilityScreen.jsx"></script>
+<script type="text/babel" src="AuditScreen.jsx"></script>
+<script type="text/babel" src="AgentScreen.jsx"></script>
+<script type="text/babel">
+function App() {
+  const [view, setView] = React.useState("dns");
+  const [theme, setTheme] = React.useState("dark");
+  React.useEffect(() => { document.documentElement.setAttribute("data-theme", theme === "light" ? "light" : ""); }, [theme]);
+  React.useEffect(() => { lucide.createIcons(); });
+  const screens = {
+    overview: <window.TPXOverviewScreen setView={setView} />,
+    dns: <window.TPXDnsScreen />, edge_proxy: <window.TPXDnsScreen />, object_storage: <window.TPXDnsScreen />, tls: <window.TPXDnsScreen />, email_sending: <window.TPXDnsScreen />, uptime: <window.TPXDnsScreen />,
+    portability: <window.TPXPortabilityScreen />,
+    audit: <window.TPXAuditScreen />,
+    agent: <window.TPXAgentScreen />,
+  };
+  return (
+    <div className="tpx-app">
+      <window.TPXSidebar view={view} setView={setView} theme={theme} setTheme={setTheme} />
+      {screens[view] || screens.dns}
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script></body></html>

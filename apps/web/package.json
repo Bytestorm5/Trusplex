@@ -1,0 +1,29 @@
+{
+  "name": "@trusplex/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Trusplex dashboard (spec \u00a79.1): a genuinely thin Next.js app \u2014 route handlers and server actions call into the engine and do nothing else.",
+  "scripts": {
+    "build": "next build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "next dev",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@trusplex/engine": "workspace:*",
+    "@trusplex/kernel": "workspace:*",
+    "@trusplex/ui": "workspace:*",
+    "next": "16.3.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "5.9.3"
+  }
+}

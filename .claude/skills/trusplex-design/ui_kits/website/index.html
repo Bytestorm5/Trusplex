@@ -1,0 +1,60 @@
+<!-- @dsCard group="Website" viewport="1280x800" name="Marketing site" subtitle="Landing page: hero, tiers, product scenarios, pricing" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Trusplex — One contract over every provider</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>
+.mkt{max-width:var(--container);margin:0 auto;padding:0 32px}
+.mkt-nav{display:flex;align-items:center;gap:32px;padding:20px 0}
+.mkt-brand{font:400 17px var(--font-mono);color:var(--fg-1)}
+.mkt-brand b{font-weight:400;color:var(--accent)}
+.mkt-nav-links{display:flex;gap:22px;margin-right:auto}
+.mkt-nav-links a{font:400 13px var(--font-sans);color:var(--text-body)}
+.mkt-nav-links a:hover{color:var(--text-heading);text-decoration:none}
+.mkt-hero-body{padding:72px 0 64px}
+.mkt-kicker{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--accent-hover);margin-bottom:16px}
+[data-theme="light"] .mkt-kicker{color:var(--accent)}
+h1{font:var(--text-display);letter-spacing:var(--tracking-display);color:var(--text-heading)}
+h1 em{font-style:normal;color:var(--accent)}
+h2{font:var(--text-h1);letter-spacing:-0.01em;color:var(--text-heading);margin-bottom:14px}
+.mkt-lede{font:var(--text-body-lg);color:var(--text-body);max-width:620px;margin:18px 0 26px;text-wrap:pretty}
+.mkt-cta{display:flex;gap:10px;margin-bottom:40px}
+.mkt-caps{display:flex;gap:8px;flex-wrap:wrap;max-width:760px}
+.mkt-section{padding:56px 0}
+.mkt-rule{position:relative;height:1px;background:var(--border-1);margin-bottom:40px}
+.mkt-rule i{position:absolute;top:-2.5px;width:6px;height:6px;border-radius:999px;background:var(--fg-3)}
+.mkt-rule i.a{left:0}.mkt-rule i.b{left:50%}.mkt-rule i.c{right:0;background:var(--accent)}
+.mkt-tier-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:28px}
+.mkt-tier-card{background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-3);padding:18px;display:flex;flex-direction:column;gap:12px}
+.mkt-tier-card p{font:var(--text-small);color:var(--text-body);flex:1}
+.mkt-tier-card code{font:400 11px var(--font-mono);color:var(--text-muted)}
+.mkt-feel-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+.mkt-feel-card{border:1px solid var(--border-1);border-radius:var(--radius-3);padding:20px}
+.mkt-feel-card h3{font:400 16px var(--font-mono);color:var(--text-heading);margin-bottom:10px}
+.mkt-feel-card p{font:var(--font-body);color:var(--text-body)}
+.mkt-feel-card .was{font:400 11.5px var(--font-mono);color:var(--text-muted);margin-top:14px;text-decoration:line-through}
+.mkt-price-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px}
+.mkt-price-card{background:var(--surface-card);border:1px solid var(--border-1);border-radius:var(--radius-3);padding:22px;display:flex;flex-direction:column;gap:12px}
+.mkt-price-card.hot{border-color:var(--accent-border);background:var(--accent-soft)}
+.mkt-price-card .name{font:var(--text-label);letter-spacing:var(--tracking-label);text-transform:uppercase;color:var(--text-muted)}
+.mkt-price-card.hot .name{color:var(--accent-hover)}
+[data-theme="light"] .mkt-price-card.hot .name{color:var(--accent)}
+.mkt-price-card .price{font:400 34px var(--font-mono);color:var(--text-heading)}
+.mkt-price-card .price span{font-size:14px;color:var(--text-muted)}
+.mkt-price-card p{font:var(--text-small);color:var(--text-body);flex:1}
+.mkt-fine{font:var(--text-small);color:var(--text-muted);margin-top:20px}
+.mkt-footer{display:flex;align-items:center;gap:28px;border-top:1px solid var(--border-1);margin-top:24px;padding:28px 0 40px}
+.mkt-footer-links{display:flex;gap:18px;margin-right:auto}
+.mkt-footer-links a{font:var(--text-small);color:var(--text-muted)}
+.dim{color:var(--text-muted)}
+</style></head><body><div id="root"></div>
+<script type="text/babel" src="Hero.jsx"></script>
+<script type="text/babel" src="Sections.jsx"></script>
+<script type="text/babel">
+function Site(){
+  return <div className="mkt"><window.MktHero/><window.MktTiers/><window.MktFeel/><window.MktPricing/><window.MktFooter/></div>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<Site/>);
+</script></body></html>

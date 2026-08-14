@@ -1,0 +1,163 @@
+/* App-level layout only — visual language lives in @trusplex/ui/styles.css. */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w, 232px) 1fr;
+  min-height: 100vh;
+}
+
+.app-sidebar {
+  background: var(--surface-panel);
+  border-right: 1px solid var(--border-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-4);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-nav a {
+  color: var(--text-body);
+  text-decoration: none;
+  font: var(--font-body);
+  padding: 7px 10px;
+  border-radius: var(--radius-2);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.app-nav a:hover {
+  background: var(--surface-raised);
+  color: var(--text-heading);
+}
+
+.app-nav a[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.app-nav-label {
+  font: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 10px;
+  margin-top: var(--space-3);
+}
+
+.app-sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border-1);
+  padding-top: var(--space-3);
+}
+
+.app-main {
+  padding: var(--space-6) var(--space-8);
+  max-width: 1200px;
+  width: 100%;
+}
+
+.page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+.page-header h1 {
+  font: var(--text-h1);
+  letter-spacing: var(--tracking-display);
+  color: var(--text-heading);
+  margin: 0;
+}
+
+.page-header p {
+  font: var(--text-small);
+  color: var(--text-muted);
+  margin: 4px 0 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.banner {
+  border-radius: var(--radius-2);
+  padding: 10px 14px;
+  font: var(--font-body);
+  border: 1px solid transparent;
+  margin-bottom: var(--space-4);
+}
+
+.banner--error {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.banner--warn {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.banner--ok {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/* Sign-in */
+.login-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--surface-page);
+}
+
+.login-card {
+  width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.dim {
+  color: var(--text-muted);
+}

@@ -1,0 +1,18 @@
+:root{
+  /* dark theme separates with borders, not shadows */
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px oklch(0.05 0.01 285 / 0.5);   /* overlays only */
+  --shadow-3: 0 16px 48px oklch(0.05 0.01 285 / 0.6);  /* dialogs */
+}
+:root,[data-theme="light"]{
+  --ring: 0 0 0 2px var(--surface-page), 0 0 0 4px var(--accent-border);
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1); /* @kind other */
+  --dur-1: 120ms; /* @kind other */
+  --dur-2: 200ms; /* @kind other */
+  --dur-3: 320ms; /* @kind other */
+}
+[data-theme="light"]{
+  --shadow-1: 0 1px 2px oklch(0.2 0.01 285 / 0.06);
+  --shadow-2: 0 8px 24px oklch(0.2 0.01 285 / 0.12);
+  --shadow-3: 0 16px 48px oklch(0.2 0.01 285 / 0.16);
+}

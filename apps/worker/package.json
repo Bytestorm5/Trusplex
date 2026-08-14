@@ -1,0 +1,23 @@
+{
+  "name": "@trusplex/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plain-Node worker: propagation checks and future reconciliation passes. Exists from the first commit (spec §9.2).",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@trusplex/engine": "workspace:*",
+    "@trusplex/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3"
+  }
+}

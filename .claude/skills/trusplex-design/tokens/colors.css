@@ -1,0 +1,71 @@
+/* Trusplex color system. Dark is the default theme; light is a first-class scope via [data-theme="light"].
+   Aliases live in a shared :root,[data-theme="light"] block so they RE-RESOLVE inside any theme scope
+   (custom properties freeze var() chains at the element where declared). */
+:root{
+  color-scheme: dark; /* defense-in-depth: if a color declaration is ever invalid, the UA fallback stays theme-appropriate */
+  /* base ramp — violet-cast neutrals */
+  --bg-0: oklch(0.15 0.008 285);   /* page */
+  --bg-1: oklch(0.185 0.01 285);   /* panel / sidebar */
+  --bg-2: oklch(0.22 0.012 285);   /* card */
+  --bg-3: oklch(0.26 0.014 285);   /* raised / hover */
+  --border-1: oklch(0.30 0.015 285);
+  --border-2: oklch(0.38 0.02 285);
+  --fg-1: oklch(0.94 0.004 285);
+  --fg-2: oklch(0.73 0.012 285);
+  --fg-3: oklch(0.55 0.015 285);
+  /* accent — Trusplex violet (also Tier 4 "Capture": own the implementation) */
+  --accent: oklch(0.72 0.15 290);
+  --accent-hover: oklch(0.78 0.14 290);
+  --accent-fg: oklch(0.14 0.03 290);
+  --accent-soft: oklch(0.72 0.15 290 / 0.14);
+  --accent-border: oklch(0.72 0.15 290 / 0.45);
+  /* capability tiers (T4 = accent, aliased below) */
+  --t1: oklch(0.80 0.15 155);  --t1-soft: oklch(0.80 0.15 155 / 0.13);
+  --t2: oklch(0.80 0.11 215);  --t2-soft: oklch(0.80 0.11 215 / 0.13);
+  --t3: oklch(0.82 0.13 80);   --t3-soft: oklch(0.82 0.13 80 / 0.13);
+  --danger: oklch(0.68 0.19 25);  --danger-soft: oklch(0.68 0.19 25 / 0.13);
+  --link: oklch(0.78 0.14 290);
+  --link-hover: oklch(0.85 0.11 290);
+  --selection: oklch(0.72 0.15 290 / 0.35);
+  --scrim: oklch(0.1 0.01 285 / 0.6);
+}
+[data-theme="light"]{
+  color-scheme: light;
+  --bg-0: oklch(0.975 0.003 285);
+  --bg-1: oklch(0.955 0.004 285);
+  --bg-2: oklch(1 0 0);
+  --bg-3: oklch(0.93 0.006 285);
+  --border-1: oklch(0.88 0.008 285);
+  --border-2: oklch(0.80 0.012 285);
+  --fg-1: oklch(0.21 0.015 285);
+  --fg-2: oklch(0.40 0.015 285);
+  --fg-3: oklch(0.58 0.015 285);
+  --accent: oklch(0.52 0.17 290);
+  --accent-hover: oklch(0.45 0.17 290);
+  --accent-fg: oklch(0.99 0 0);
+  --accent-soft: oklch(0.52 0.17 290 / 0.1);
+  --accent-border: oklch(0.52 0.17 290 / 0.4);
+  --t1: oklch(0.55 0.13 155);  --t1-soft: oklch(0.55 0.13 155 / 0.11);
+  --t2: oklch(0.55 0.10 220);  --t2-soft: oklch(0.55 0.10 220 / 0.11);
+  --t3: oklch(0.60 0.12 70);   --t3-soft: oklch(0.60 0.12 70 / 0.13);
+  --danger: oklch(0.55 0.20 25); --danger-soft: oklch(0.55 0.20 25 / 0.1);
+  --link: oklch(0.52 0.17 290);
+  --link-hover: oklch(0.45 0.17 290);
+  --selection: oklch(0.52 0.17 290 / 0.25);
+  --scrim: oklch(0.25 0.01 285 / 0.4);
+}
+/* semantic aliases — declared in BOTH scopes so they resolve against the local theme */
+:root,[data-theme="light"]{
+  --t4: var(--accent);         --t4-soft: var(--accent-soft);
+  --ok: var(--t1);             --ok-soft: var(--t1-soft);
+  --warn: var(--t3);           --warn-soft: var(--t3-soft);
+  --info: var(--t2);           --info-soft: var(--t2-soft);
+  --surface-page: var(--bg-0);
+  --surface-panel: var(--bg-1);
+  --surface-card: var(--bg-2);
+  --surface-raised: var(--bg-3);
+  --text-heading: var(--fg-1);
+  --text-body: var(--fg-2);
+  --text-muted: var(--fg-3);
+  --text-code: var(--fg-1);
+}

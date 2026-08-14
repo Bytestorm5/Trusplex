@@ -1,0 +1,4 @@
+{
+  "extends": "@trusplex/tsconfig/library.json",
+  "include": ["src"]
+}

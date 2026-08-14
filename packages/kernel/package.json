@@ -1,0 +1,30 @@
+{
+  "name": "@trusplex/kernel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Zero-runtime-dependency contracts: the resource envelope, error taxonomy, URNs, credentials interface, and connector factory shapes.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint": "eslint src test"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@trusplex/vitest-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

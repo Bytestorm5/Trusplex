@@ -1,0 +1,26 @@
+{
+  "name": "trusplex",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint .",
+    "depcruise": "depcruise apps packages tooling",
+    "verify": "turbo run build typecheck test && pnpm lint && pnpm depcruise"
+  },
+  "devDependencies": {
+    "@trusplex/eslint-config": "workspace:*",
+    "dependency-cruiser": "^18.2.0",
+    "eslint": "^9.39.0",
+    "turbo": "^2.10.9",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,35 @@
+window.TPX_DATA = {
+  project: "acme-web",
+  capabilities: [
+    { id: "dns", tier: 1, provider: "Cloudflare", status: "warn", detail: "3 records drifted" },
+    { id: "edge_proxy", tier: 2, provider: "Cloudflare", status: "ok", detail: "2 hostnames fronted" },
+    { id: "object_storage", tier: 1, provider: "Cloudflare R2", status: "ok", detail: "4 buckets" },
+    { id: "tls", tier: 1, provider: "Let's Encrypt", status: "ok", detail: "renews in 41 days" },
+    { id: "email_sending", tier: 1, provider: "Resend", status: "danger", detail: "DKIM not propagated" },
+    { id: "serverless_deploy", tier: 2, provider: "Vercel", status: "ok", detail: "deployed 2h ago" },
+    { id: "uptime", tier: 4, provider: "Trusplex", status: "ok", detail: "5 checks, all passing" },
+    { id: "feature_flags", tier: 4, provider: "Trusplex", status: "ok", detail: "12 flags · OpenFeature" },
+    { id: "waf_rulesets", tier: 3, provider: "Cloudflare", status: "idle", detail: "passthrough" },
+  ],
+  records: [
+    { type: "CNAME", name: "app.acme.dev", value: "acme-web.pages.dev", ttl: "Auto", proxied: true, portability: "proprietary", status: "ok" },
+    { type: "CNAME", name: "www.acme.dev", value: "acme-web.pages.dev", ttl: "Auto", proxied: true, portability: "proprietary", status: "ok" },
+    { type: "A", name: "acme.dev", value: "76.76.21.21", ttl: "300", proxied: false, portability: "standard", status: "ok" },
+    { type: "MX", name: "acme.dev", value: "10 mx1.resend.com", ttl: "3600", proxied: null, portability: "standard", status: "ok" },
+    { type: "TXT", name: "resend._domainkey", value: "p=MIGfMA0GCSqGSIb3…", ttl: "3600", proxied: null, portability: "standard", status: "danger" },
+    { type: "TXT", name: "_dmarc.acme.dev", value: "v=DMARC1; p=none", ttl: "3600", proxied: null, portability: "standard", status: "warn" },
+  ],
+  audit: [
+    { actor: "agent", action: "write", target: "dns · TXT resend._domainkey", note: "Proposed DKIM fix — approved by you", time: "2m ago" },
+    { actor: "you", action: "write", target: "edge_proxy · app.acme.dev", note: "Enabled proxy · linked DNS write disclosed", time: "1h ago" },
+    { actor: "agent", action: "read", target: "email_sending · bounce rate", note: "Debug session #142", time: "1h ago" },
+    { actor: "you", action: "write", target: "tls · acme.dev", note: "Forced renewal", time: "3d ago" },
+    { actor: "agent", action: "reconcile", target: "dns · zone acme.dev", note: "Drift: 3 records changed at provider", time: "3d ago" },
+  ],
+  extensions: [
+    { ext: "ext.cloudflare.proxied", capability: "dns", portability: "proprietary", used: 2, blocker: true },
+    { ext: "ext.cloudflare.page_rules", capability: "cdn_cache", portability: "proprietary", used: 1, blocker: true },
+    { ext: "ext.vercel.regions", capability: "serverless_deploy", portability: "common", used: 3, blocker: false },
+    { ext: "ext.resend.click_tracking", capability: "email_sending", portability: "common", used: 1, blocker: false },
+  ],
+};

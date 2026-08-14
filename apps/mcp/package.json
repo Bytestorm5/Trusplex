@@ -1,0 +1,25 @@
+{
+  "name": "@trusplex/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The agent surface (spec §9.3): engine capabilities as MCP tools over stdio. Exists early because it shapes the engine's public API — and it surfaces AmbiguousTargetError candidates instead of guessing.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@trusplex/engine": "workspace:*",
+    "@trusplex/kernel": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3"
+  }
+}

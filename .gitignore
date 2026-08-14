@@ -141,3 +141,12 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+# Turborepo
+.turbo
+
+# Trusplex runtime state (engine JSON store, keys)
+/data/
+apps/*/data/
+
+# Next.js env types
+next-env.d.ts

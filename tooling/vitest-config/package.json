@@ -1,0 +1,13 @@
+{
+  "name": "@trusplex/vitest-config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Vitest defaults for the Trusplex workspace.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "peerDependencies": {
+    "vitest": "^4.0.0"
+  }
+}
