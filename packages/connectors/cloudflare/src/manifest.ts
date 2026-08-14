@@ -1,14 +1,68 @@
 /**
  * Static manifest: capabilities implemented, linked writes declared,
- * extension schemas (spec §7.1). `linkedWrites` is empty in this slice —
- * when edge_proxy lands, the `proxied` coupling is declared HERE and
- * resolved by the engine, never by dns/ importing edge-proxy/ (spec §7.2).
+ * extension schemas (spec §7.1), catalog card content, and the smart
+ * credential-setup guide. `linkedWrites` is empty in this slice — when
+ * edge_proxy lands, the `proxied` coupling is declared HERE and resolved
+ * by the engine, never by dns/ importing edge-proxy/ (spec §7.2).
  */
 
-import { type ConnectorManifest, asConnectorId } from "@trusplex/kernel";
+import {
+  type Capability,
+  type ConnectorManifest,
+  type CredentialSetupLink,
+  asConnectorId,
+} from "@trusplex/kernel";
 import { DNS } from "@trusplex/capability-dns";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
 import { dnsExtensionDeclarations } from "./dns/extensions.js";
+
+const TOKEN_PAGE = "https://dash.cloudflare.com/profile/api-tokens";
+
+/**
+ * Cloudflare's dashboard accepts deep links that open "Create Custom
+ * Token" pre-scoped: `permissionGroupKeys` is a JSON array of
+ * `{key, type}` permission groups and `name` prefills the token name.
+ * We prefill the groups we are certain of (Zone Read + DNS Edit for the
+ * dns capability); Registrar permissions have no documented prefill key,
+ * so registration honestly falls back to a note.
+ */
+function createCredentialUrl(
+  capabilities: readonly Capability[],
+  options?: { tokenName?: string },
+): CredentialSetupLink | null {
+  const groups: Array<{ key: string; type: string }> = [];
+  const manualSteps: string[] = [];
+
+  if (capabilities.includes(DNS)) {
+    groups.push({ key: "zone", type: "read" }, { key: "dns", type: "edit" });
+  }
+  if (capabilities.includes(DOMAIN_REGISTRATION)) {
+    manualSteps.push(
+      'add the account-level "Domain Registrar: Read/Edit" permissions by hand (Cloudflare has no prefill key for them)',
+    );
+  }
+
+  if (groups.length === 0 && manualSteps.length === 0) return null;
+
+  if (groups.length === 0) {
+    return {
+      url: TOKEN_PAGE,
+      prefilled: false,
+      note: `On the token page, ${manualSteps.join("; ")}.`,
+    };
+  }
+
+  const url = new URL(TOKEN_PAGE);
+  url.searchParams.set("permissionGroupKeys", JSON.stringify(groups));
+  url.searchParams.set("name", options?.tokenName ?? "Trusplex");
+  return {
+    url: url.toString(),
+    prefilled: true,
+    ...(manualSteps.length > 0
+      ? { note: `Before creating the token, ${manualSteps.join("; ")}.` }
+      : {}),
+  };
+}
 
 export const cloudflareManifest: ConnectorManifest = {
   id: asConnectorId("cloudflare"),
@@ -20,4 +74,19 @@ export const cloudflareManifest: ConnectorManifest = {
     [DOMAIN_REGISTRATION]: [],
   },
   credentialKinds: ["api_token", "email_key"],
+  catalog: {
+    description:
+      "DNS zones and records with the full write path, plus visibility into domains held at Cloudflare Registrar. Registrar takes no new registrations by API — the declaration says so.",
+    vendorUrl: "https://www.cloudflare.com",
+    docsUrl:
+      "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
+  },
+  credentialSetup: {
+    instructions: [
+      "Use a scoped API token, not the Global API Key.",
+      "Scope the token to the zones Trusplex should manage.",
+      "The token is verified against the Cloudflare API before anything is stored.",
+    ],
+    createCredentialUrl,
+  },
 };

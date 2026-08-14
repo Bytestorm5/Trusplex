@@ -149,13 +149,22 @@ export async function registerDomainAction(data: FormData): Promise<void> {
 
 // ── connections ──────────────────────────────────────────────────────
 
+/** The selected capabilities a setup form carries (hidden `caps` field). */
+function capsOf(data: FormData): ReturnType<typeof asCapability>[] {
+  return str(data, "caps")
+    .split(",")
+    .filter(Boolean)
+    .map((capability) => asCapability(capability));
+}
+
 export async function addAccountAction(data: FormData): Promise<void> {
   const { auth } = await requireUser();
   const eng = await engine();
+  const connectorId = str(data, "connectorId");
+  const back = `/settings/connections/setup?connector=${connectorId}`;
   try {
     await eng.auth.require(auth, "trusplex.accounts.manage");
-    const connectorId = str(data, "connectorId");
-    const kind = str(data, "credentialKind");
+    const kind = str(data, "credentialKind") || "api_token";
     const credentials: Credentials =
       kind === "email_key"
         ? { kind: "email_key", email: str(data, "email"), key: str(data, "key") }
@@ -163,15 +172,18 @@ export async function addAccountAction(data: FormData): Promise<void> {
     const config: Record<string, unknown> = {};
     const cfAccount = str(data, "cloudflareAccountId");
     if (cfAccount) config["cloudflareAccountId"] = cfAccount;
+    const enabledCapabilities = capsOf(data);
 
     const { account, duplicateOf } = await eng.accounts.add({
       connectorId: connectorId as never,
       label: str(data, "label"),
+      description: str(data, "description"),
       credentials,
       config,
+      ...(enabledCapabilities.length > 0 ? { enabledCapabilities } : {}),
     });
-    // Bind every implemented capability to the default project up front —
-    // the first slice is single-project, and unbinding is one click.
+    // Bind exactly the capabilities the user selected — a connection may be
+    // able to do more than the operator wants it doing here.
     const project = eng.defaultProject();
     for (const capability of account.enabledCapabilities) {
       await eng.bindings.bind({
@@ -183,7 +195,7 @@ export async function addAccountAction(data: FormData): Promise<void> {
     revalidatePath("/settings/connections");
     if (duplicateOf.length > 0) {
       redirect(
-        `/settings/connections?warning=${encodeURIComponent(
+        `/settings/connections?tab=connected&warning=${encodeURIComponent(
           `Heads up: this connection fingerprints identically to ${duplicateOf
             .map((d) => d.label)
             .join(", ")} — legitimate for agency/client setups, but rate limits are shared.`,
@@ -192,22 +204,94 @@ export async function addAccountAction(data: FormData): Promise<void> {
     }
   } catch (error) {
     if (isRedirect(error)) throw error;
-    backWithError("/settings/connections", error);
+    backWithError(back, error);
   }
-  redirect("/settings/connections");
+  redirect(
+    `/settings/connections?tab=connected&saved=${encodeURIComponent("Connection added.")}`,
+  );
+}
+
+export async function updateAccountAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const accountId = asAccountId(str(data, "accountId"));
+  const back = `/settings/connections/setup?account=${accountId}`;
+  try {
+    await eng.auth.require(auth, "trusplex.accounts.manage");
+    const enabledCapabilities = capsOf(data);
+    const before = eng.accounts.get(accountId);
+
+    await eng.accounts.update(accountId, {
+      label: str(data, "label"),
+      description: str(data, "description"),
+      ...(enabledCapabilities.length > 0 ? { enabledCapabilities } : {}),
+    });
+
+    // Keep single-project bindings in step with the selection.
+    const project = eng.defaultProject();
+    if (enabledCapabilities.length > 0) {
+      const now = new Set<string>(enabledCapabilities);
+      for (const capability of before.enabledCapabilities) {
+        if (!now.has(capability)) {
+          await eng.bindings.unbind({
+            projectId: project.id,
+            capability: asCapability(capability),
+            accountId,
+          });
+        }
+      }
+      for (const capability of enabledCapabilities) {
+        await eng.bindings.bind({
+          projectId: project.id,
+          capability,
+          accountId,
+        });
+      }
+    }
+
+    // Optional credential rotation, with the §8.4 swap gate.
+    const token = str(data, "token");
+    if (token) {
+      await eng.accounts.rotateCredentials(
+        accountId,
+        { kind: "api_token", token },
+        { confirmSwap: data.get("confirmSwap") === "on" },
+      );
+    }
+  } catch (error) {
+    if (isRedirect(error)) throw error;
+    backWithError(back, error);
+  }
+  revalidatePath("/settings/connections");
+  redirect(
+    `/settings/connections?tab=connected&saved=${encodeURIComponent("Connection updated.")}`,
+  );
 }
 
 export async function removeAccountAction(data: FormData): Promise<void> {
   const { auth } = await requireUser();
   const eng = await engine();
+  const accountId = asAccountId(str(data, "accountId"));
   try {
     await eng.auth.require(auth, "trusplex.accounts.manage");
-    await eng.accounts.remove(asAccountId(str(data, "accountId")));
+    // Bindings die with the connection.
+    const project = eng.defaultProject();
+    const account = eng.accounts.get(accountId);
+    for (const capability of account.enabledCapabilities) {
+      await eng.bindings.unbind({
+        projectId: project.id,
+        capability: asCapability(capability),
+        accountId,
+      });
+    }
+    await eng.accounts.remove(accountId);
   } catch (error) {
-    backWithError("/settings/connections", error);
+    backWithError(`/settings/connections?tab=connected`, error);
   }
   revalidatePath("/settings/connections");
-  redirect("/settings/connections");
+  redirect(
+    `/settings/connections?tab=connected&saved=${encodeURIComponent("Connection deleted.")}`,
+  );
 }
 
 // ── access (users, roles, SSO) ───────────────────────────────────────

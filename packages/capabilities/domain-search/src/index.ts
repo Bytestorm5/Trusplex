@@ -3,12 +3,10 @@ export {
   nameCandidateSchema,
   availabilitySignalSchema,
   webPresenceSignalSchema,
-  trademarkSignalSchema,
   type SearchQuery,
   type NameCandidate,
   type AvailabilitySignal,
   type WebPresenceSignal,
-  type TrademarkSignal,
 } from "./schema.js";
 
 export {

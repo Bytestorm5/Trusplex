@@ -87,6 +87,47 @@ export interface LinkedWriteDeclaration {
   readonly description: string;
 }
 
+/** Catalog metadata: what the "new connection" grid renders per service. */
+export interface CatalogEntry {
+  /** One-sentence description of the service, in the product voice. */
+  readonly description: string;
+  /** The vendor's home page. */
+  readonly vendorUrl?: string;
+  /** Where credentials/docs live. */
+  readonly docsUrl?: string;
+  /** True for in-house services provisioned automatically — hidden from the grid. */
+  readonly builtIn?: boolean;
+}
+
+/**
+ * Smart credential setup (vendor-permitting). Some vendors accept deep
+ * links that open their credential-creation UI pre-scoped — Cloudflare's
+ * dashboard takes a `permissionGroupKeys` querystring, for example. When a
+ * vendor offers nothing, the guide degrades to plain instructions; the UI
+ * must never promise more than the manifest can build.
+ */
+export interface CredentialSetupLink {
+  readonly url: string;
+  /** Whether the vendor page arrives pre-scoped, or is just the right page. */
+  readonly prefilled: boolean;
+  /** Anything the user still has to do by hand ("add Registrar permissions"). */
+  readonly note?: string;
+}
+
+export interface CredentialSetupGuide {
+  /** Human steps rendered beside the credential form. */
+  readonly instructions?: readonly string[];
+  /**
+   * Deep link to create (or re-scope) a credential covering the selected
+   * capabilities. Return null when no useful link can be built — the UI
+   * then shows instructions only. Pure function of its input.
+   */
+  createCredentialUrl?(
+    capabilities: readonly Capability[],
+    options?: { tokenName?: string },
+  ): CredentialSetupLink | null;
+}
+
 export interface ConnectorManifest {
   readonly id: ConnectorId;
   readonly displayName: string;
@@ -97,6 +138,10 @@ export interface ConnectorManifest {
   readonly extensions: Readonly<Record<string, readonly ExtensionDeclaration[]>>;
   /** Which credential kinds this connector accepts. */
   readonly credentialKinds: readonly Credentials["kind"][];
+  /** Catalog card content for the connections grid. */
+  readonly catalog?: CatalogEntry;
+  /** Vendor-permitting smart setup; absent = manual credentials only. */
+  readonly credentialSetup?: CredentialSetupGuide;
 }
 
 export interface ConnectorInstance {

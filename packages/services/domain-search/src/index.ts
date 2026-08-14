@@ -25,13 +25,11 @@ import {
   type DomainSearchCapability,
   type NameCandidate,
   type SearchQuery,
-  type TrademarkSignal,
   type WebPresenceSignal,
 } from "@trusplex/capability-domain-search";
 import { generateCandidates } from "./suggest.js";
 import { RdapResolver } from "./rdap.js";
 import { DohProber } from "./doh.js";
-import { TrademarkScreen } from "./trademark.js";
 
 export const domainSearchManifest: ConnectorManifest = {
   id: asConnectorId("trusplex-search"),
@@ -40,6 +38,11 @@ export const domainSearchManifest: ConnectorManifest = {
   linkedWrites: [],
   extensions: { [DOMAIN_SEARCH]: [] },
   credentialKinds: ["none"],
+  catalog: {
+    description:
+      "Candidate generation, direct ICANN RDAP availability, and DNS presence probing. Provisioned automatically — no credentials to manage.",
+    builtIn: true,
+  },
 };
 
 class DomainSearchInstance implements ConnectorInstance, DomainSearchCapability {
@@ -48,14 +51,12 @@ class DomainSearchInstance implements ConnectorInstance, DomainSearchCapability 
   private readonly ctx: InstanceContext;
   private readonly rdap: RdapResolver;
   private readonly doh: DohProber;
-  private readonly trademarkScreen: TrademarkScreen;
 
   constructor(ctx: InstanceContext) {
     this.ctx = ctx;
     this.accountId = ctx.accountId;
     const bootstrapUrl = ctx.config?.["rdapBootstrapUrl"];
     const dohEndpoint = ctx.config?.["dohEndpoint"];
-    const trademarkApiUrl = ctx.config?.["trademarkApiUrl"];
     this.rdap = new RdapResolver(
       ctx.fetch,
       typeof bootstrapUrl === "string" ? bootstrapUrl : undefined,
@@ -63,10 +64,6 @@ class DomainSearchInstance implements ConnectorInstance, DomainSearchCapability 
     this.doh = new DohProber(
       ctx.fetch,
       typeof dohEndpoint === "string" ? dohEndpoint : undefined,
-    );
-    this.trademarkScreen = new TrademarkScreen(
-      ctx.fetch,
-      typeof trademarkApiUrl === "string" ? trademarkApiUrl : undefined,
     );
   }
 
@@ -86,15 +83,8 @@ class DomainSearchInstance implements ConnectorInstance, DomainSearchCapability 
         DOMAIN_SEARCH_FEATURES.suggest,
         DOMAIN_SEARCH_FEATURES.rdapAvailability,
         DOMAIN_SEARCH_FEATURES.webPresence,
-        DOMAIN_SEARCH_FEATURES.trademark,
       ],
       limits: {},
-      notes:
-        this.ctx.config?.["trademarkApiUrl"] === undefined
-          ? [
-              "Trademark screening is link-out only until config.trademarkApiUrl points at a registry data source.",
-            ]
-          : [],
     };
   }
 
@@ -116,11 +106,6 @@ class DomainSearchInstance implements ConnectorInstance, DomainSearchCapability 
   async webPresence(domain: string): Promise<Resource<WebPresenceSignal>> {
     const { signal, raw } = await this.doh.presence(domain);
     return this.envelope(DOMAIN_SEARCH_RESOURCE.webPresence, signal.domain, signal, raw);
-  }
-
-  async trademark(term: string): Promise<Resource<TrademarkSignal>> {
-    const { signal, raw } = await this.trademarkScreen.screen(term);
-    return this.envelope(DOMAIN_SEARCH_RESOURCE.trademark, term, signal, raw);
   }
 
   private envelope<T>(

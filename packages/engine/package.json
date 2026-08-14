@@ -24,6 +24,7 @@
     "@trusplex/capability-dns": "workspace:*",
     "@trusplex/capability-domain-registration": "workspace:*",
     "@trusplex/capability-domain-search": "workspace:*",
+    "@trusplex/capability-trademark-search": "workspace:*",
     "@trusplex/connector-cloudflare": "workspace:*",
     "@trusplex/kernel": "workspace:*",
     "@trusplex/registry": "workspace:*",

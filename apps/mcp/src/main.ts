@@ -115,6 +115,10 @@ async function main(): Promise<void> {
         const report = await engine.search.search(AUTH, project.id, args);
         return text({
           trademark: report.trademark?.core ?? null,
+          trademarkSource: report.trademarkSource,
+          trademarkNote: report.trademarkSource
+            ? undefined
+            : "No trademark_search connection is bound — registry screening unavailable until one is added under Settings → Connections.",
           registrarsWithRegistration: report.registrarsWithRegistration,
           candidates: report.candidates.map((c) => ({
             domain: c.candidate.domain,

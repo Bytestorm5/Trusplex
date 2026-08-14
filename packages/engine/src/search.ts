@@ -1,9 +1,11 @@
 /**
  * The domain-search orchestrator. Search is mostly in-house: candidates,
- * RDAP availability (direct ICANN lookup), web presence, and trademark
- * screening come from the domain_search service; registrar-priced
- * availability comes from every bound domain_registration account whose
- * per-account declaration supports it (spec §8.3 — the rest gray out).
+ * RDAP availability (direct ICANN lookup), and web presence come from the
+ * domain_search service. Registrar-priced availability comes from every
+ * bound domain_registration account whose per-account declaration supports
+ * it (spec §8.3 — the rest gray out), and trademark screening comes from a
+ * bound trademark_search Connection — anything needing a registry API key
+ * is a Connection, and the report says honestly when none exists.
  * Registration then goes through the ONE connection the user names.
  */
 
@@ -21,9 +23,13 @@ import {
   type DomainSearchCapability,
   type NameCandidate,
   type SearchQuery,
-  type TrademarkSignal,
   type WebPresenceSignal,
 } from "@trusplex/capability-domain-search";
+import {
+  TRADEMARK_SEARCH,
+  type TrademarkScreenCore,
+  type TrademarkSearchCapability,
+} from "@trusplex/capability-trademark-search";
 import {
   DOMAIN_REGISTRATION,
   DOMAIN_REGISTRATION_FEATURES,
@@ -57,7 +63,10 @@ export interface CandidateReport {
 
 export interface SearchReport {
   query: SearchQuery;
-  trademark: Resource<TrademarkSignal> | null;
+  /** null when no trademark_search Connection is bound — the UI says so. */
+  trademark: Resource<TrademarkScreenCore> | null;
+  /** Which Connection answered the screen, when one did. */
+  trademarkSource: { accountId: AccountId; label: string } | null;
   candidates: CandidateReport[];
   /** Accounts able to register, for the "register from…" picker. */
   registrarsWithRegistration: Array<{ accountId: AccountId; label: string }>;
@@ -107,9 +116,14 @@ export class SearchService {
     const registrars = await this.registrarCapabilities(projectId);
     const candidates = await searcher.impl.suggest(query);
 
-    const trademark = await searcher.impl
-      .trademark(query.base)
-      .catch(() => null);
+    // Trademark screening needs a registry API key, so it is Connection-
+    // backed: the first bound, active trademark_search account answers.
+    const trademarkSource = this.trademarkCapability(projectId);
+    const trademark = trademarkSource
+      ? await trademarkSource.impl
+          .screen({ term: query.base, niceClasses: [] })
+          .catch(() => null)
+      : null;
 
     const reports: CandidateReport[] = [];
     for (let i = 0; i < candidates.length; i += CONCURRENCY) {
@@ -135,6 +149,12 @@ export class SearchService {
     return {
       query,
       trademark,
+      trademarkSource: trademarkSource
+        ? {
+            accountId: trademarkSource.account.id,
+            label: trademarkSource.account.label,
+          }
+        : null,
       candidates: reports,
       registrarsWithRegistration: registrars
         .filter((r) => r.supportsRegistration)
@@ -223,6 +243,31 @@ export class SearchService {
       presence,
       registrar: registrarAnswers,
       verdict: mergeVerdict(rdap, presence, registrarAnswers),
+    };
+  }
+
+  private trademarkCapability(projectId: ProjectId): {
+    account: ProviderAccountRow;
+    impl: TrademarkSearchCapability;
+  } | null {
+    const bound = new Set(
+      this.bindings
+        .bindingsFor(projectId)
+        .filter((b) => b.capability === TRADEMARK_SEARCH)
+        .map((b) => b.accountId),
+    );
+    const account = this.accounts
+      .list()
+      .find(
+        (row) =>
+          bound.has(row.id) &&
+          row.status === "active" &&
+          row.enabledCapabilities.includes(TRADEMARK_SEARCH),
+      );
+    if (!account) return null;
+    return {
+      account,
+      impl: this.capabilityOf<TrademarkSearchCapability>(account, TRADEMARK_SEARCH),
     };
   }
 

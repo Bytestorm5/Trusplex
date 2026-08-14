@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge, Button, Card, Input, Tag } from "@trusplex/ui";
 import type { SearchReport } from "@trusplex/engine";
 import { engine } from "@/lib/engine";
@@ -8,6 +9,22 @@ import { errorMessage } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 const verdictTone = { available: "ok", registered: "danger", unknown: "warn" } as const;
+
+/** Keyless deep links for manual review — no API key, so not a Connection. */
+const MANUAL_TRADEMARK_LINKS = (term: string) => [
+  {
+    registry: "USPTO (US)",
+    url: `https://tmsearch.uspto.gov/search/search-information?query=${encodeURIComponent(term)}`,
+  },
+  {
+    registry: "EUIPO (EU)",
+    url: `https://euipo.europa.eu/eSearch/#basic/1+1+1+1/100+100+100+100/${encodeURIComponent(term)}`,
+  },
+  {
+    registry: "WIPO Global Brand DB",
+    url: `https://branddb.wipo.int/en/similarname?q=${encodeURIComponent(term)}`,
+  },
+];
 
 export default async function SearchPage({
   searchParams,
@@ -93,7 +110,7 @@ export default async function SearchPage({
 
         {report ? (
           <>
-            {report.trademark ? (
+            {report.trademark && report.trademarkSource ? (
               <Card title="Trademark screen.">
                 <div className="row" style={{ alignItems: "center" }}>
                   <Badge
@@ -108,7 +125,8 @@ export default async function SearchPage({
                     {report.trademark.core.status}
                   </Badge>
                   <span className="dim" style={{ font: "var(--text-small)" }}>
-                    {report.trademark.core.note ?? "Automated registry check."}
+                    via {report.trademarkSource.label}
+                    {report.trademark.core.note ? ` — ${report.trademark.core.note}` : ""}
                   </span>
                   <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
                     {report.trademark.core.registries.map((registry) => (
@@ -124,7 +142,34 @@ export default async function SearchPage({
                   </span>
                 </div>
               </Card>
-            ) : null}
+            ) : (
+              <Card title="Trademark screen.">
+                <div className="row" style={{ alignItems: "center" }}>
+                  <Badge tone="neutral">no connection</Badge>
+                  <span className="dim" style={{ font: "var(--text-small)" }}>
+                    Registry screening needs a trademark_search connection —
+                    registers sit behind API keys, and anything needing a key
+                    is a Connection.{" "}
+                    <Link href="/settings/connections?tab=new&capability=trademark_search">
+                      Browse the catalog
+                    </Link>
+                    . Until then, review manually:
+                  </span>
+                  <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+                    {MANUAL_TRADEMARK_LINKS(report.query.base).map((registry) => (
+                      <a
+                        key={registry.registry}
+                        href={registry.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Tag mono>{registry.registry} ↗</Tag>
+                      </a>
+                    ))}
+                  </span>
+                </div>
+              </Card>
+            )}
 
             <Card title={`Candidates (${report.candidates.length}).`} flush>
               <table className="tpx-table">

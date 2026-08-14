@@ -37,6 +37,13 @@ import {
   type RegisteredDomainCore,
   type RegistrationRequest,
 } from "@trusplex/capability-domain-registration";
+import {
+  TRADEMARK_SEARCH,
+  TRADEMARK_SEARCH_FEATURES,
+  type TrademarkQuery,
+  type TrademarkScreenCore,
+  type TrademarkSearchCapability,
+} from "@trusplex/capability-trademark-search";
 
 export interface FakeVendorAccount {
   fingerprint: string;
@@ -45,12 +52,14 @@ export interface FakeVendorAccount {
   availableDomains: Set<string>;
   registered: Map<string, RegisteredDomainCore>;
   supportsRegistration: boolean;
+  /** Terms this vendor's trademark register reports hits for; null = no trademark capability. */
+  trademarkHits: Set<string> | null;
 }
 
 export function makeVendorAccount(
   fingerprint: string,
   zoneNames: string[],
-  options: { supportsRegistration?: boolean } = {},
+  options: { supportsRegistration?: boolean; trademarkHits?: string[] } = {},
 ): FakeVendorAccount {
   return {
     fingerprint,
@@ -63,6 +72,7 @@ export function makeVendorAccount(
     availableDomains: new Set(),
     registered: new Map(),
     supportsRegistration: options.supportsRegistration ?? false,
+    trademarkHits: options.trademarkHits ? new Set(options.trademarkHits) : null,
   };
 }
 
@@ -76,9 +86,9 @@ export class FakeVendor {
     const manifest = {
       id: connectorId,
       displayName: "Fake Vendor",
-      capabilities: [DNS, DOMAIN_REGISTRATION],
+      capabilities: [DNS, DOMAIN_REGISTRATION, TRADEMARK_SEARCH],
       linkedWrites: [],
-      extensions: { [DNS]: [], [DOMAIN_REGISTRATION]: [] },
+      extensions: { [DNS]: [], [DOMAIN_REGISTRATION]: [], [TRADEMARK_SEARCH]: [] },
       credentialKinds: ["api_token" as const],
     };
 
@@ -97,7 +107,13 @@ export class FakeVendor {
   }
 }
 
-class FakeInstance implements ConnectorInstance, DnsCapability, DomainRegistrationCapability {
+class FakeInstance
+  implements
+    ConnectorInstance,
+    DnsCapability,
+    DomainRegistrationCapability,
+    TrademarkSearchCapability
+{
   readonly connectorId;
   readonly accountId;
   private readonly ctx: InstanceContext;
@@ -140,10 +156,20 @@ class FakeInstance implements ConnectorInstance, DnsCapability, DomainRegistrati
         limits: {},
       };
     }
+    if (capability === TRADEMARK_SEARCH && this.data.trademarkHits !== null) {
+      return {
+        capability: TRADEMARK_SEARCH,
+        supports: [TRADEMARK_SEARCH_FEATURES.screen],
+        limits: {},
+      };
+    }
     throw new UnsupportedError(`no ${capability}`);
   }
 
   capability(capability: Capability): unknown {
+    if (capability === TRADEMARK_SEARCH) {
+      return this.data.trademarkHits !== null ? this : null;
+    }
     return capability === DNS || capability === DOMAIN_REGISTRATION ? this : null;
   }
 
@@ -287,6 +313,35 @@ class FakeInstance implements ConnectorInstance, DnsCapability, DomainRegistrati
     const next = { ...core, autoRenew };
     this.data.registered.set(providerResourceId, next);
     return this.domainResource(next);
+  }
+
+  // ── trademark_search ──────────────────────────────────────────────
+
+  async screen(query: TrademarkQuery): Promise<Resource<TrademarkScreenCore>> {
+    if (this.data.trademarkHits === null) {
+      throw new UnsupportedError("this fake account has no trademark register");
+    }
+    const hits = this.data.trademarkHits.has(query.term.toLowerCase()) ? 2 : 0;
+    const core: TrademarkScreenCore = {
+      term: query.term,
+      status: hits > 0 ? "hits" : "clear",
+      registries: [
+        { registry: "Fake Register", hits, url: "https://register.fake.test" },
+      ],
+      note: null,
+    };
+    return {
+      urn: makeUrn({
+        accountId: this.ctx.accountId,
+        capability: TRADEMARK_SEARCH,
+        resourceType: "screen",
+        providerResourceId: query.term.toLowerCase(),
+      }),
+      core,
+      ext: {},
+      raw: { fake: true },
+      meta: this.meta(),
+    };
   }
 
   // ── helpers ───────────────────────────────────────────────────────

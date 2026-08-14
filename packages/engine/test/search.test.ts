@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UnsupportedError, type FetchLike } from "@trusplex/kernel";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
+import { TRADEMARK_SEARCH } from "@trusplex/capability-trademark-search";
 import { makeEngine } from "./support.js";
 import { FakeVendor, makeVendorAccount } from "./fake-connector.js";
 
@@ -101,8 +102,10 @@ describe("domain search orchestration", () => {
       "Registrar that can register",
     );
 
-    // Trademark screening is honest about having no data source.
-    expect(report.trademark?.core.status).toBe("unchecked");
+    // No trademark_search Connection bound → an honest null, never a
+    // fabricated verdict.
+    expect(report.trademark).toBeNull();
+    expect(report.trademarkSource).toBeNull();
   });
 
   it("registers from the chosen connection and audits it", async () => {
@@ -125,6 +128,52 @@ describe("domain search orchestration", () => {
         accountId: cannot.id,
       }),
     ).rejects.toBeInstanceOf(UnsupportedError);
+  });
+
+  it("screens trademarks through a bound trademark_search connection", async () => {
+    const { engine, project, auth } = await searchSetup();
+    const vendorAccount = makeVendorAccount("fp-tm", [], {
+      trademarkHits: ["encumbered"],
+    });
+    const vendor2 = engine.registry.get("fakevendor" as never);
+    void vendor2; // registry already holds the connector; add a token for it
+    // Reach into the same FakeVendor instance via a fresh token.
+    // (searchSetup's vendor is closed over; simplest is a new engine here.)
+    const vendor = new FakeVendor();
+    vendor.accounts.set("token-tm", vendorAccount);
+    const fresh = await makeEngine({ vendor, fetch: fakeSearchNetworkFetch() });
+    const project2 = fresh.engine.defaultProject();
+    const admin2 = fresh.engine.auth.users.byUsername("admin")!;
+    const auth2 = { kind: "user", userId: admin2.id } as const;
+    const { account } = await fresh.engine.accounts.add({
+      connectorId: "fakevendor" as never,
+      label: "Fake trademark register",
+      credentials: { kind: "api_token", token: "token-tm" },
+    });
+    await fresh.engine.bindings.bind({
+      projectId: project2.id,
+      capability: TRADEMARK_SEARCH,
+      accountId: account.id,
+    });
+
+    const encumbered = await fresh.engine.search.search(auth2, project2.id, {
+      base: "encumbered",
+      tlds: ["com"],
+      variants: false,
+      limit: 2,
+    });
+    expect(encumbered.trademarkSource?.label).toBe("Fake trademark register");
+    expect(encumbered.trademark?.core.status).toBe("hits");
+
+    const clear = await fresh.engine.search.search(auth2, project2.id, {
+      base: "pristine",
+      tlds: ["com"],
+      variants: false,
+      limit: 2,
+    });
+    expect(clear.trademark?.core.status).toBe("clear");
+
+    void project; void auth; // original setup unused in this test
   });
 
   it("search is permission-gated", async () => {

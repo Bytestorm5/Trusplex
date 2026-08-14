@@ -11,7 +11,6 @@ import { DOMAIN_SEARCH_FEATURES } from "../declaration.js";
 import {
   availabilitySignalSchema,
   nameCandidateSchema,
-  trademarkSignalSchema,
   webPresenceSignalSchema,
 } from "../schema.js";
 
@@ -82,18 +81,11 @@ export function runDomainSearchConformance(
       expect(free.core.verdict).toBe("available");
     });
 
-    it("reports web presence and trademark signals without throwing on gaps", async () => {
+    it("reports web presence without throwing on gaps", async () => {
       const { instance, registeredDomain } = await harness.make();
       const search = searchOf(instance);
-
       const presence = await search.webPresence(registeredDomain);
       webPresenceSignalSchema.parse(presence.core);
-
-      const trademark = await search.trademark("trusplex");
-      trademarkSignalSchema.parse(trademark.core);
-      // `unchecked` is an honest answer when no registry source is configured;
-      // an implementation must never fabricate `clear`.
-      expect(["hits", "clear", "unchecked"]).toContain(trademark.core.status);
     });
   });
 }

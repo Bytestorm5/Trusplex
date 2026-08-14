@@ -61,25 +61,6 @@ describe("web presence", () => {
   });
 });
 
-describe("trademark screening", () => {
-  it("is honest about having no data source", async () => {
-    const search = make({ registered: new Map(), delegated: new Set() });
-    const tm = await search.trademark("trusplex");
-    expect(tm.core.status).toBe("unchecked");
-    expect(tm.core.registries.length).toBeGreaterThan(0);
-    expect(tm.core.registries.every((r) => r.url)).toBe(true);
-  });
-
-  it("uses a configured source and reports hits", async () => {
-    const config = { trademarkApiUrl: "https://trademarks.internal.test/search" };
-    const search = make({ registered: new Map(), delegated: new Set() }, config);
-    const clear = await search.trademark("trusplex");
-    expect(clear.core.status).toBe("clear");
-    const hits = await search.trademark("encumbered");
-    expect(hits.core.status).toBe("hits");
-  });
-});
-
 describe("suggest", () => {
   it("respects user TLD order and the limit", async () => {
     const search = make({ registered: new Map(), delegated: new Set() });

@@ -1,23 +1,54 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import {
+  Cable,
+  Globe,
+  LayoutDashboard,
+  ScrollText,
+  Search,
+  Users,
+} from "lucide-react";
 import { Button, Wordmark } from "@trusplex/ui";
 import { requireUser } from "@/lib/session";
 import { logoutAction } from "@/lib/actions";
 
 export const dynamic = "force-dynamic";
 
+// Design system: Lucide, 15px, 1.5px stroke — matches the hairline borders.
+const ICON = { size: 15, strokeWidth: 1.5 } as const;
+
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { user, held } = await requireUser();
 
-  const nav: Array<{ label: string; href: string; needs?: string }> = [
-    { label: "Overview", href: "/" },
-    { label: "Domain search", href: "/search", needs: "trusplex.domains.search" },
-    { label: "DNS", href: "/dns", needs: "trusplex.dns.read" },
-    { label: "Audit", href: "/audit", needs: "trusplex.audit.read" },
+  const nav = [
+    { label: "Overview", href: "/", icon: <LayoutDashboard {...ICON} /> },
+    {
+      label: "Domain search",
+      href: "/search",
+      icon: <Search {...ICON} />,
+      needs: "trusplex.domains.search",
+    },
+    { label: "DNS", href: "/dns", icon: <Globe {...ICON} />, needs: "trusplex.dns.read" },
   ];
-  const settings: Array<{ label: string; href: string; needs: string }> = [
-    { label: "Connections", href: "/settings/connections", needs: "trusplex.accounts.read" },
-    { label: "Access", href: "/settings/access", needs: "trusplex.users.manage" },
+  const settings = [
+    {
+      label: "Connections",
+      href: "/settings/connections",
+      icon: <Cable {...ICON} />,
+      needs: "trusplex.accounts.read",
+    },
+    {
+      label: "Access",
+      href: "/settings/access",
+      icon: <Users {...ICON} />,
+      needs: "trusplex.users.manage",
+    },
+    {
+      label: "Audit",
+      href: "/audit",
+      icon: <ScrollText {...ICON} />,
+      needs: "trusplex.audit.read",
+    },
   ];
 
   return (
@@ -28,17 +59,21 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </Link>
         <nav className="app-nav">
           {nav
-            .filter((item) => !item.needs || held.has(item.needs))
+            .filter((item) => !("needs" in item) || held.has(item.needs as string))
             .map((item) => (
               <Link key={item.href} href={item.href}>
+                <span className="app-nav-icon">{item.icon}</span>
                 {item.label}
               </Link>
             ))}
-          <div className="app-nav-label">Settings</div>
+          {settings.some((item) => held.has(item.needs)) ? (
+            <div className="app-nav-label">Settings</div>
+          ) : null}
           {settings
             .filter((item) => held.has(item.needs))
             .map((item) => (
               <Link key={item.href} href={item.href}>
+                <span className="app-nav-icon">{item.icon}</span>
                 {item.label}
               </Link>
             ))}

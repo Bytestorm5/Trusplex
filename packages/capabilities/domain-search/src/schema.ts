@@ -1,9 +1,10 @@
 /**
  * Core schemas for domain_search. Search is mostly in-house functionality:
  * candidates are generated locally; availability comes from RDAP (ICANN's
- * registry protocol), presence from DNS, name-collision risk from web
- * search and trademark registries. Registrar-priced availability lives in
- * domain_registration — the engine composes both.
+ * registry protocol), presence from DNS. Registrar-priced availability
+ * lives in domain_registration; trademark screening lives in
+ * trademark_search (it needs registry API keys, and anything needing a key
+ * is a Connection) — the engine composes all three.
  */
 
 import { z } from "zod";
@@ -69,18 +70,3 @@ export const webPresenceSignalSchema = z.object({
   observations: z.array(z.string()),
 });
 export type WebPresenceSignal = z.infer<typeof webPresenceSignalSchema>;
-
-export const trademarkSignalSchema = z.object({
-  term: z.string().min(1),
-  status: z.enum(["hits", "clear", "unchecked"]),
-  registries: z.array(
-    z.object({
-      registry: z.string(),
-      hits: z.number().int().nonnegative().nullable(),
-      /** Deep link for a human to review the register. */
-      url: z.string().nullable(),
-    }),
-  ),
-  note: z.string().nullable(),
-});
-export type TrademarkSignal = z.infer<typeof trademarkSignalSchema>;

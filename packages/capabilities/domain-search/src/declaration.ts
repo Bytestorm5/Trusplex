@@ -2,7 +2,6 @@ export const DOMAIN_SEARCH_FEATURES = {
   suggest: "suggest",
   rdapAvailability: "availability.rdap",
   webPresence: "web_presence",
-  trademark: "trademark",
 } as const;
 
 export type DomainSearchFeature =

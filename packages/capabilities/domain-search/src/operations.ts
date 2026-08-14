@@ -7,7 +7,6 @@ import type {
   AvailabilitySignal,
   NameCandidate,
   SearchQuery,
-  TrademarkSignal,
   WebPresenceSignal,
 } from "./schema.js";
 
@@ -16,7 +15,6 @@ export const DOMAIN_SEARCH: Capability = asCapability("domain_search");
 export const DOMAIN_SEARCH_RESOURCE = {
   availability: "availability",
   webPresence: "web_presence",
-  trademark: "trademark",
 } as const;
 
 export interface DomainSearchCapability {
@@ -26,6 +24,4 @@ export interface DomainSearchCapability {
   checkAvailability(domain: string): Promise<Resource<AvailabilitySignal>>;
   /** Is anything already living at this name (DNS delegation, resolving hosts)? */
   webPresence(domain: string): Promise<Resource<WebPresenceSignal>>;
-  /** Trademark registry screening for the base term. */
-  trademark(term: string): Promise<Resource<TrademarkSignal>>;
 }

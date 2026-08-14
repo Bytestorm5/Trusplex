@@ -26,9 +26,16 @@ export interface ProviderAccountRow {
   id: AccountId;
   connectorId: ConnectorId;
   label: string;
+  /** Free-form operator notes: whose account, what it's for. */
+  description: string;
   credentialRef: string;
   config: Record<string, unknown>;
   fingerprint: string | null;
+  /**
+   * The capabilities THIS deployment wants the connection to serve — a
+   * user choice, always a subset of the connector's manifest. A connection
+   * may be able to do things its operator does not want it doing here.
+   */
   enabledCapabilities: Capability[];
   status: "active" | "degraded" | "auth_failed" | "disabled";
   createdAt: string;
@@ -64,6 +71,7 @@ export class AccountService {
   async add(input: {
     connectorId: ConnectorId;
     label: string;
+    description?: string;
     credentials: Credentials;
     config?: Record<string, unknown>;
     enabledCapabilities?: Capability[];
@@ -73,6 +81,9 @@ export class AccountService {
       throw new ValidationError(
         `${input.connectorId} does not accept ${input.credentials.kind} credentials`,
       );
+    }
+    if (input.enabledCapabilities) {
+      this.assertSubsetOfManifest(input.enabledCapabilities, connector.manifest.capabilities, input.connectorId);
     }
 
     const accountId = asAccountId(`acct_${ulid()}`);
@@ -90,6 +101,7 @@ export class AccountService {
       id: accountId,
       connectorId: input.connectorId,
       label: input.label,
+      description: input.description ?? "",
       credentialRef,
       config: input.config ?? {},
       fingerprint,
@@ -157,6 +169,69 @@ export class AccountService {
     await this.vault.destroy(old);
     this.pool.evict(accountId);
     return updated;
+  }
+
+  /**
+   * Operator-editable fields: name, description, and which capabilities
+   * this connection should serve here. Narrowing capabilities evicts the
+   * pooled instance so feature services re-filter immediately.
+   */
+  async update(
+    accountId: AccountId,
+    patch: {
+      label?: string;
+      description?: string;
+      enabledCapabilities?: Capability[];
+    },
+  ): Promise<ProviderAccountRow> {
+    const account = this.get(accountId);
+    if (patch.label !== undefined && patch.label.trim() === "") {
+      throw new ValidationError("A connection needs a name.");
+    }
+    if (patch.enabledCapabilities) {
+      const connector = this.pool.connector(account.connectorId);
+      this.assertSubsetOfManifest(
+        patch.enabledCapabilities,
+        connector.manifest.capabilities,
+        account.connectorId,
+      );
+    }
+    const updated = await this.store.update<ProviderAccountRow, ProviderAccountRow>(
+      TABLE,
+      (rows) => {
+        const next = rows.map((row) =>
+          row.id === accountId
+            ? {
+                ...row,
+                ...(patch.label !== undefined ? { label: patch.label } : {}),
+                ...(patch.description !== undefined
+                  ? { description: patch.description }
+                  : {}),
+                ...(patch.enabledCapabilities
+                  ? { enabledCapabilities: patch.enabledCapabilities }
+                  : {}),
+              }
+            : row,
+        );
+        return { rows: next, result: next.find((r) => r.id === accountId)! };
+      },
+    );
+    if (patch.enabledCapabilities) this.pool.evict(accountId);
+    return updated;
+  }
+
+  private assertSubsetOfManifest(
+    selected: readonly Capability[],
+    manifest: readonly Capability[],
+    connectorId: ConnectorId,
+  ): void {
+    for (const capability of selected) {
+      if (!manifest.includes(capability)) {
+        throw new ValidationError(
+          `${connectorId} does not implement ${capability}`,
+        );
+      }
+    }
   }
 
   async setStatus(

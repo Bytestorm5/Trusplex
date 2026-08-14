@@ -88,18 +88,6 @@ export function makeFakeRegistryFetch(world: FakeWorld): FetchLike {
       });
     }
 
-    // Configured trademark source (used only when config.trademarkApiUrl set)
-    if (url.hostname === "trademarks.internal.test") {
-      const term = url.searchParams.get("term") ?? "";
-      const hits = term === "encumbered" ? 3 : 0;
-      return json(200, {
-        registries: [
-          { registry: "USPTO (US)", hits, url: "https://tmsearch.uspto.gov" },
-          { registry: "EUIPO (EU)", hits: 0, url: "https://euipo.europa.eu" },
-        ],
-      });
-    }
-
     void init;
     return json(404, { error: `no fake route for ${url.href}` });
   };

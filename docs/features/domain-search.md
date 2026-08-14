@@ -21,6 +21,7 @@ Search is **mostly in-house functionality**: we generate candidates locally, ask
 | Piece | Package |
 |---|---|
 | Signal contracts (schemas, verbs, conformance) | `packages/capabilities/domain-search` |
+| Trademark screening contract (awaiting first registry connector) | `packages/capabilities/trademark-search` |
 | In-house implementation (RDAP, DoH, trademark) | `packages/services/domain-search` |
 | Registrar availability contract | `packages/capabilities/domain-registration` |
 | Orchestration + verdict merge + registration | `packages/engine/src/search.ts` |

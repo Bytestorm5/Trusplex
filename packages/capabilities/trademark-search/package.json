@@ -1,0 +1,45 @@
+{
+  "name": "@trusplex/capability-trademark-search",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "The trademark_search capability contract: registry screening (USPTO, EUIPO, WIPO...) behind a Connection. Every real registry API needs a key, and anything that needs a key is a capital-C Connection - the capability catalog leads, connectors follow.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trusplex/kernel": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "vitest": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@trusplex/vitest-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  }
+}
