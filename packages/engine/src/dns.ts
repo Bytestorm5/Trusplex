@@ -29,7 +29,7 @@ import type { AccountService, ProviderAccountRow } from "./accounts.js";
 import type { InstancePool, AccountRuntimeInfo } from "./instances.js";
 import type { BindingService } from "./bindings.js";
 import type { AuditLog } from "./audit.js";
-import type { JsonStore } from "./store/json-store.js";
+import type { StateStore } from "./store/state-store.js";
 import { ulid } from "./store/ulid.js";
 import { type AuthContext, type Authorizer, actorOf } from "./types.js";
 import type { ExpectedState } from "./propagation.js";
@@ -71,7 +71,7 @@ export class DnsService {
   private readonly pool: InstancePool;
   private readonly bindings: BindingService;
   private readonly audit: AuditLog;
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
   private readonly authorizer: Authorizer;
 
   constructor(options: {
@@ -79,7 +79,7 @@ export class DnsService {
     pool: InstancePool;
     bindings: BindingService;
     audit: AuditLog;
-    store: JsonStore;
+    store: StateStore;
     authorizer: Authorizer;
   }) {
     this.accounts = options.accounts;

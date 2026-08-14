@@ -14,8 +14,9 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { type StateStore, assertTableName } from "./state-store.js";
 
-export class JsonStore {
+export class JsonStore implements StateStore {
   private readonly dir: string;
   private readonly locks = new Map<string, Promise<unknown>>();
 
@@ -58,10 +59,12 @@ export class JsonStore {
     return next;
   }
 
+  async close(): Promise<void> {
+    // Nothing held open; writes are already flushed per update.
+  }
+
   private fileOf(table: string): string {
-    if (!/^[a-z0-9_-]+$/i.test(table)) {
-      throw new Error(`Invalid table name: ${table}`);
-    }
+    assertTableName(table);
     return join(this.dir, `${table}.json`);
   }
 }

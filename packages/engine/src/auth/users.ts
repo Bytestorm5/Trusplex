@@ -6,7 +6,7 @@
  */
 
 import { AuthError, ConflictError, NotFoundError, ValidationError } from "@trusplex/kernel";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 import { ulid } from "../store/ulid.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 
@@ -30,9 +30,9 @@ export interface UserRow {
 export const DEFAULT_ADMIN = { username: "admin", password: "admin" } as const;
 
 export class UserService {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
 
-  constructor(store: JsonStore) {
+  constructor(store: StateStore) {
     this.store = store;
   }
 

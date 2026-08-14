@@ -19,7 +19,11 @@ import {
   isTrusplexError,
   asAccountId,
 } from "@trusplex/kernel";
-import { createEngine, type AuthContext } from "@trusplex/engine";
+import {
+  createEngine,
+  databaseConfigFrom,
+  type AuthContext,
+} from "@trusplex/engine";
 
 const AUTH: AuthContext = { kind: "service", name: "mcp" };
 
@@ -67,6 +71,7 @@ async function main(): Promise<void> {
     process.env["TRUSPLEX_DATA_DIR"] ?? join(process.cwd(), "..", "..", "data");
   const engine = await createEngine({
     dataDir,
+    database: databaseConfigFrom(process.env["TRUSPLEX_DATABASE_URL"]),
     ...(process.env["TRUSPLEX_MASTER_KEY"]
       ? { masterKeyHex: process.env["TRUSPLEX_MASTER_KEY"] }
       : {}),

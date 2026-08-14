@@ -44,7 +44,7 @@ Known fixed bug (do not reintroduce): `--text-body`/`--text-code` are **color** 
 
 ## Gotchas
 
-- The engine's store is JSON files under `data/` (ADR-0004) — delete the dir to reset a dev environment; `admin`/`admin` is reseeded.
+- The engine's store is SQLite at `data/trusplex.db` by default; `TRUSPLEX_DATABASE_URL=postgres://…` switches to a remote database (ADR-0007). Everything speaks the `StateStore` seam (`engine/src/store/state-store.ts`) — never bypass it. Delete `data/` to reset a dev environment; `admin`/`admin` is reseeded.
 - `packages/ui` ships TypeScript source; Next transpiles it (`transpilePackages`). It has no build step.
 - Shared tsconfigs use `${configDir}` for `rootDir`/`outDir` — don't hardcode paths in package tsconfigs.
 - Apps read the environment; packages never do (eslint blocks `process.env` under `packages/**`).

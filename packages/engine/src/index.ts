@@ -1,4 +1,11 @@
-export { createEngine, TrusplexEngine, type EngineOptions } from "./engine.js";
+export {
+  createEngine,
+  TrusplexEngine,
+  databaseConfigFrom,
+  type EngineOptions,
+  type DatabaseConfig,
+} from "./engine.js";
+export type { StateStore } from "./store/state-store.js";
 export {
   type AuthContext,
   type Authorizer,

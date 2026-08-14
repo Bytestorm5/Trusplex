@@ -23,7 +23,7 @@ import type {
   StorageDriver,
   StoredUser,
 } from "@alfiz/application";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 
 const T = {
   grants: "alfiz_grants",
@@ -42,7 +42,7 @@ interface CatalogRow {
   publishedAt?: number;
 }
 
-export function jsonStorageDriver(store: JsonStore): StorageDriver {
+export function jsonStorageDriver(store: StateStore): StorageDriver {
   return {
     durable: true,
     driverName: "trusplex-json",

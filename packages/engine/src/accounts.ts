@@ -15,7 +15,7 @@ import {
   ValidationError,
   asAccountId,
 } from "@trusplex/kernel";
-import type { JsonStore } from "./store/json-store.js";
+import type { StateStore } from "./store/state-store.js";
 import { ulid } from "./store/ulid.js";
 import type { CredentialVault } from "./credentials.js";
 import type { InstancePool } from "./instances.js";
@@ -41,11 +41,11 @@ export interface AddAccountResult {
 }
 
 export class AccountService {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
   private readonly vault: CredentialVault;
   private readonly pool: InstancePool;
 
-  constructor(store: JsonStore, vault: CredentialVault, pool: InstancePool) {
+  constructor(store: StateStore, vault: CredentialVault, pool: InstancePool) {
     this.store = store;
     this.vault = vault;
     this.pool = pool;

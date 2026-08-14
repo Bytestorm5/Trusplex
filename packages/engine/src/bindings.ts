@@ -12,7 +12,7 @@ import {
   asProjectId,
 } from "@trusplex/kernel";
 import type { CapabilityBinding } from "@trusplex/registry";
-import type { JsonStore } from "./store/json-store.js";
+import type { StateStore } from "./store/state-store.js";
 import { ulid } from "./store/ulid.js";
 
 const PROJECTS = "projects";
@@ -25,9 +25,9 @@ export interface ProjectRow {
 }
 
 export class BindingService {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
 
-  constructor(store: JsonStore) {
+  constructor(store: StateStore) {
     this.store = store;
   }
 

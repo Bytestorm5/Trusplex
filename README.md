@@ -29,7 +29,7 @@ pnpm --filter @trusplex/mcp dev
 
 Sign in with **`admin` / `admin`**. You will be forced to change it immediately — the default credential is not a credential.
 
-State lives in `./data/` (JSON store + encrypted credentials; see ADR-0004). Set `TRUSPLEX_DATA_DIR` and `TRUSPLEX_MASTER_KEY` (64 hex chars) in production; without them a data dir and key file are created on first boot.
+State lives in a **local SQLite database** by default (`./data/trusplex.db`, plus envelope-encrypted credentials and the master key file; see ADR-0007). For a **remote database**, set `TRUSPLEX_DATABASE_URL=postgres://…` — writes are fully transactional across nodes. Existing JSON-store data (the original ADR-0004 layout) is imported automatically on first boot. Set `TRUSPLEX_DATA_DIR` and `TRUSPLEX_MASTER_KEY` (64 hex chars) in production; without them a data dir and key file are created on first boot.
 
 Add a Cloudflare connection under **Settings → Connections** with a scoped API token (verified before anything is stored). Add users, roles, and any OIDC-compliant SSO provider under **Settings → Access**.
 

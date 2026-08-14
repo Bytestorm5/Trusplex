@@ -5,7 +5,7 @@
  */
 
 import { join } from "node:path";
-import { createEngine } from "@trusplex/engine";
+import { createEngine, databaseConfigFrom } from "@trusplex/engine";
 
 const TICK_INTERVAL_MS = Number(process.env["TRUSPLEX_WORKER_INTERVAL_MS"] ?? 15_000);
 
@@ -14,6 +14,7 @@ async function main(): Promise<void> {
     process.env["TRUSPLEX_DATA_DIR"] ?? join(process.cwd(), "..", "..", "data");
   const engine = await createEngine({
     dataDir,
+    database: databaseConfigFrom(process.env["TRUSPLEX_DATABASE_URL"]),
     ...(process.env["TRUSPLEX_MASTER_KEY"]
       ? { masterKeyHex: process.env["TRUSPLEX_MASTER_KEY"] }
       : {}),
@@ -40,6 +41,7 @@ async function main(): Promise<void> {
     console.info(`[worker] ${signal} — draining`);
     clearInterval(timer);
     await inFlight;
+    await engine.close();
     process.exit(0);
   };
   process.on("SIGTERM", () => void shutdown("SIGTERM"));

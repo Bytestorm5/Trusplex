@@ -6,7 +6,7 @@
 
 import { AuthError } from "@trusplex/kernel";
 import type { GrantRow } from "@alfiz/core";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 import type { CredentialVault } from "../credentials.js";
 import type { FetchLike } from "@trusplex/kernel";
 import { type AuthContext, type Authorizer, subjectUserIdOf } from "../types.js";
@@ -30,7 +30,7 @@ export class AuthService implements Authorizer {
   private readonly alfiz: AlfizRuntime;
 
   constructor(options: {
-    store: JsonStore;
+    store: StateStore;
     vault: CredentialVault;
     masterKey: Buffer;
     fetch: FetchLike;

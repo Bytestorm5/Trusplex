@@ -8,7 +8,7 @@
 
 import { defineCatalog, createAlfizClient, parentPointerResolver } from "@alfiz/core";
 import { createApplication } from "@alfiz/application";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 import { jsonStorageDriver } from "./alfiz-driver.js";
 
 export const ORG_SCOPE = "trusplex.org:root";
@@ -50,7 +50,7 @@ export const ROLES = {
   viewer: "role_viewer",
 } as const;
 
-export function createAlfiz(store: JsonStore) {
+export function createAlfiz(store: StateStore) {
   const app = createApplication({
     catalog,
     storage: jsonStorageDriver(store),

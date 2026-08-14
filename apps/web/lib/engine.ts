@@ -1,6 +1,10 @@
 import "server-only";
 import { join } from "node:path";
-import { createEngine, type TrusplexEngine } from "@trusplex/engine";
+import {
+  createEngine,
+  databaseConfigFrom,
+  type TrusplexEngine,
+} from "@trusplex/engine";
 
 /**
  * One engine per process, survives HMR. Apps read the environment; the
@@ -17,6 +21,7 @@ export function engine(): Promise<TrusplexEngine> {
       join(process.cwd(), "..", "..", "data");
     globalRef.__trusplexEngine = createEngine({
       dataDir,
+      database: databaseConfigFrom(process.env["TRUSPLEX_DATABASE_URL"]),
       ...(process.env["TRUSPLEX_MASTER_KEY"]
         ? { masterKeyHex: process.env["TRUSPLEX_MASTER_KEY"] }
         : {}),

@@ -6,7 +6,7 @@
 
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { AuthError } from "@trusplex/kernel";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 
 const TABLE = "sessions";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -19,10 +19,10 @@ interface SessionRow {
 }
 
 export class SessionService {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
   private readonly key: Buffer;
 
-  constructor(store: JsonStore, masterKey: Buffer) {
+  constructor(store: StateStore, masterKey: Buffer) {
     this.store = store;
     this.key = Buffer.from(
       hkdfSync("sha256", masterKey, Buffer.alloc(0), "trusplex-session", 32),

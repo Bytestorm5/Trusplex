@@ -15,7 +15,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@trusplex/kernel";
-import type { JsonStore } from "../store/json-store.js";
+import type { StateStore } from "../store/state-store.js";
 import { ulid } from "../store/ulid.js";
 import type { CredentialVault } from "../credentials.js";
 
@@ -61,12 +61,12 @@ interface DiscoveryDocument {
 }
 
 export class OidcService {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
   private readonly vault: CredentialVault;
   private readonly fetchImpl: FetchLike;
   private readonly discoveryCache = new Map<string, DiscoveryDocument>();
 
-  constructor(store: JsonStore, vault: CredentialVault, fetchImpl: FetchLike) {
+  constructor(store: StateStore, vault: CredentialVault, fetchImpl: FetchLike) {
     this.store = store;
     this.vault = vault;
     this.fetchImpl = fetchImpl;

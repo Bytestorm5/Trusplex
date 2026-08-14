@@ -59,8 +59,12 @@ export class CloudflareClient {
     }
 
     let attempt = 0;
-    // Retry loop: 429 honours Retry-After through the shared limiter; 5xx and
-    // network failures back off exponentially. 4xx never retries.
+    // Retry loop: 429 honours Retry-After through the shared limiter (safe
+    // for every method — a throttled request was not processed); network
+    // failures and 5xx back off exponentially for idempotent methods ONLY.
+    // A POST that died mid-flight may have landed: retrying it can create a
+    // duplicate record, so it surfaces as ProviderError instead.
+    const idempotent = method !== "POST";
     for (;;) {
       await this.ctx.rateLimiter.acquire();
       let response: Response;
@@ -75,7 +79,7 @@ export class CloudflareClient {
           ...(this.ctx.signal ? { signal: this.ctx.signal } : {}),
         });
       } catch (cause) {
-        if (attempt >= retries) {
+        if (!idempotent || attempt >= retries) {
           throw new ProviderError(`Cloudflare unreachable: ${method} ${path}`, {
             cause,
           });
@@ -107,7 +111,7 @@ export class CloudflareClient {
         });
       }
 
-      if (response.status >= 500 && attempt < retries) {
+      if (response.status >= 500 && idempotent && attempt < retries) {
         await this.backoff(attempt++);
         continue;
       }

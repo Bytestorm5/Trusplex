@@ -40,4 +40,4 @@ The feature services (dns, search) call `authorizer.require(auth, permission, sc
 
 ## Production notes
 
-Set `TRUSPLEX_MASTER_KEY` (64 hex chars = 32 bytes) and `TRUSPLEX_DATA_DIR`. Without a key the engine generates one into `<dataDir>/master.key` (0600) — fine for development, not for production key management. Rotating the master key is not yet automated (re-wrap of data keys is a follow-up).
+Set `TRUSPLEX_MASTER_KEY` (64 hex chars = 32 bytes), `TRUSPLEX_DATA_DIR`, and — for multi-node deployments — `TRUSPLEX_DATABASE_URL=postgres://…` so users, sessions, grants, and revokes live in a shared transactional store (ADR-0007; the default is local SQLite). Without a key the engine generates one into `<dataDir>/master.key` (0600) — fine for development, not for production key management. Rotating the master key is not yet automated (re-wrap of data keys is a follow-up).

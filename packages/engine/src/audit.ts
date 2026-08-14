@@ -11,7 +11,7 @@ import type {
   ConnectorId,
   ResourceUrn,
 } from "@trusplex/kernel";
-import type { JsonStore } from "./store/json-store.js";
+import type { StateStore } from "./store/state-store.js";
 import { ulid } from "./store/ulid.js";
 
 const TABLE = "audit_events";
@@ -33,9 +33,9 @@ export interface AuditEventRow {
 }
 
 export class AuditLog {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
 
-  constructor(store: JsonStore) {
+  constructor(store: StateStore) {
     this.store = store;
   }
 

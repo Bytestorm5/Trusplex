@@ -11,7 +11,7 @@ import {
   randomBytes,
 } from "node:crypto";
 import type { Credentials } from "@trusplex/kernel";
-import type { JsonStore } from "./store/json-store.js";
+import type { StateStore } from "./store/state-store.js";
 import { ulid } from "./store/ulid.js";
 
 const ALG = "aes-256-gcm";
@@ -44,10 +44,10 @@ function decrypt(key: Buffer, iv: Buffer, tag: Buffer, ciphertext: Buffer): Buff
 }
 
 export class CredentialVault {
-  private readonly store: JsonStore;
+  private readonly store: StateStore;
   private readonly masterKey: Buffer;
 
-  constructor(store: JsonStore, masterKey: Buffer) {
+  constructor(store: StateStore, masterKey: Buffer) {
     if (masterKey.length !== 32) {
       throw new Error("master key must be 32 bytes");
     }

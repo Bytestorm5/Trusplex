@@ -20,7 +20,11 @@ import cloudflare from "@trusplex/connector-cloudflare";
 import domainSearchService, {
   domainSearchManifest,
 } from "@trusplex/service-domain-search";
+import { type StateStore } from "./store/state-store.js";
 import { JsonStore } from "./store/json-store.js";
+import { SqliteStore } from "./store/sqlite-store.js";
+import { PostgresStore } from "./store/postgres-store.js";
+import { importLegacyJson, legacyJsonTables } from "./store/migrate.js";
 import { CredentialVault } from "./credentials.js";
 import { InstancePool } from "./instances.js";
 import { AccountService } from "./accounts.js";
@@ -32,9 +36,42 @@ import { PropagationChecker } from "./propagation.js";
 import { JobRunner } from "./jobs.js";
 import { AuthService } from "./auth/index.js";
 
+/**
+ * Where state lives (ADR-0007):
+ * - `sqlite` (default): a single local file, `<dataDir>/trusplex.db` unless
+ *   `file` overrides it. Transactional, safe for co-located web + worker.
+ * - `postgres`: a remote database for multi-node deployments.
+ * - `json`: the original file-per-table store; tests and zero-dep fallback.
+ */
+export type DatabaseConfig =
+  | { kind: "sqlite"; file?: string }
+  | { kind: "postgres"; url: string }
+  | { kind: "json" };
+
+/**
+ * Maps an app-supplied TRUSPLEX_DATABASE_URL value to a DatabaseConfig.
+ * Pure — the engine never reads the environment (spec §10); apps call this
+ * with whatever they read. Undefined/empty → the SQLite default.
+ */
+export function databaseConfigFrom(value: string | undefined): DatabaseConfig {
+  const raw = value?.trim() ?? "";
+  if (raw === "" || raw === "sqlite") return { kind: "sqlite" };
+  if (raw === "json") return { kind: "json" };
+  if (raw.startsWith("postgres://") || raw.startsWith("postgresql://")) {
+    return { kind: "postgres", url: raw };
+  }
+  if (raw.startsWith("sqlite://")) {
+    return { kind: "sqlite", file: raw.slice("sqlite://".length) };
+  }
+  // Anything else is a SQLite file path.
+  return { kind: "sqlite", file: raw };
+}
+
 export interface EngineOptions {
-  /** Where the JSON store and key material live. */
+  /** Key material, the default SQLite file, and legacy JSON tables live here. */
   dataDir: string;
+  /** Storage backend. Default: local SQLite at `<dataDir>/trusplex.db`. */
+  database?: DatabaseConfig;
   /**
    * 32-byte master key, hex-encoded. Omitted = a key is generated into
    * `<dataDir>/master.key` (development convenience; production supplies
@@ -67,6 +104,7 @@ export class TrusplexEngine {
   readonly auth: AuthService;
   readonly registry: ConnectorRegistry;
   readonly pool: InstancePool;
+  private readonly store: StateStore;
 
   constructor(options: {
     accounts: AccountService;
@@ -78,6 +116,7 @@ export class TrusplexEngine {
     auth: AuthService;
     registry: ConnectorRegistry;
     pool: InstancePool;
+    store: StateStore;
   }) {
     this.accounts = options.accounts;
     this.bindings = options.bindings;
@@ -88,11 +127,17 @@ export class TrusplexEngine {
     this.auth = options.auth;
     this.registry = options.registry;
     this.pool = options.pool;
+    this.store = options.store;
   }
 
   /** The default project — the first slice is single-project. */
   defaultProject(): ProjectRow {
     return this.bindings.listProjects()[0]!;
+  }
+
+  /** Release database connections/handles. Call on graceful shutdown. */
+  async close(): Promise<void> {
+    await this.store.close();
   }
 }
 
@@ -100,7 +145,7 @@ export async function createEngine(
   options: EngineOptions,
 ): Promise<TrusplexEngine> {
   mkdirSync(options.dataDir, { recursive: true });
-  const store = new JsonStore(options.dataDir);
+  const store = await openStore(options);
   const masterKey = loadMasterKey(options);
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const clock = options.clock ?? { now: () => Date.now() };
@@ -149,6 +194,7 @@ export async function createEngine(
     auth,
     registry,
     pool,
+    store,
   });
 
   await auth.seed();
@@ -175,6 +221,47 @@ export async function createEngine(
   }
 
   return engine;
+}
+
+async function openStore(options: EngineOptions): Promise<StateStore> {
+  const config = options.database ?? { kind: "sqlite" as const };
+  switch (config.kind) {
+    case "json":
+      return new JsonStore(options.dataDir);
+    case "postgres": {
+      const store = new PostgresStore(config.url);
+      await store.init();
+      await migrateIfEmpty(store, options, () => store.read("users").length === 0);
+      return store;
+    }
+    case "sqlite": {
+      const file = config.file ?? join(options.dataDir, "trusplex.db");
+      const store = new SqliteStore(file);
+      await migrateIfEmpty(store, options, () => store.isEmpty());
+      return store;
+    }
+  }
+}
+
+/**
+ * One-time legacy import (ADR-0007): a deployment that started on the JSON
+ * file store boots against a database and finds its data there. Only runs
+ * when the target is empty; the JSON files stay untouched.
+ */
+async function migrateIfEmpty(
+  store: StateStore,
+  options: EngineOptions,
+  isEmpty: () => boolean,
+): Promise<void> {
+  if (!isEmpty()) return;
+  if (legacyJsonTables(options.dataDir).length === 0) return;
+  const imported = await importLegacyJson(store, options.dataDir);
+  if (imported.length > 0) {
+    (options.logger ?? consoleLogger).info(
+      "migrated legacy JSON tables into the database",
+      { tables: imported },
+    );
+  }
 }
 
 function loadMasterKey(options: EngineOptions): Buffer {

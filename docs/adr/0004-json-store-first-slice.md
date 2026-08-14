@@ -1,6 +1,6 @@
 # ADR-0004 — First-slice storage: JSON tables, `packages/db` deferred
 
-**Status:** accepted · **Date:** 2026-08-14
+**Status:** superseded by [ADR-0007](0007-database-sqlite-default-postgres-remote.md) (SQLite default, Postgres remote; the JSON store remains as a fallback and its interface discipline carried over unchanged) · **Date:** 2026-08-14
 
 ## Context
 
