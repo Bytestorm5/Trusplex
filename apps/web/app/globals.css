@@ -175,11 +175,12 @@
   color: var(--text-muted);
 }
 
-/* Connections catalog */
+/* Connections catalog — mark, name, capability tags, button. Browsing is a
+   scan, not a read: prose about each service belongs on its setup page. */
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
 }
 
 .catalog-card {
@@ -204,26 +205,172 @@
 .catalog-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .catalog-card-name {
   font: 600 15px var(--font-sans);
   color: var(--text-heading);
-}
-
-.catalog-card p {
-  font: var(--text-small);
-  color: var(--text-body);
-  margin: 0;
-  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .catalog-card-caps {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  flex: 1;
+  align-content: flex-start;
+}
+
+.filter-bar {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.filter-bar .tpx-field {
+  min-width: 220px;
+}
+
+/* Connection setup — a column of fields beside a column of decisions.
+   Horizontal space is what a desktop has most of; the old single row of
+   inputs spent vertical space it did not have. */
+.setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.setup-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Every field in a setup form is its own row: one label, one control. */
+.field-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field-column .tpx-field {
+  width: 100%;
+}
+
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-1);
+}
+
+.capability-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.capability-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 7px 10px;
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-2);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+
+.capability-choice:hover {
+  background: var(--surface-raised);
+}
+
+/* The visually-hidden input pattern the design system's Checkbox uses,
+   applied to a row that carries a capability chip instead of a text label. */
+.capability-choice input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.capability-choice input:checked + .tpx-check-box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.capability-choice input:checked + .tpx-check-box svg {
+  opacity: 1;
+}
+
+.capability-choice input:focus-visible + .tpx-check-box {
+  box-shadow: var(--ring);
+}
+
+/* Badges are inline vocabulary; a flex column would stretch them full width. */
+.catalog-card-status {
+  align-self: flex-start;
+}
+
+.setup-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Projects */
+.repo-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.repo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.repo-row:last-child {
+  border-bottom: none;
+}
+
+.repo-row:hover {
+  background: var(--surface-raised);
+}
+
+.repo-name {
+  font: 400 13px var(--font-mono);
+  color: var(--text-heading);
+}
+
+.repo-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--text-small);
+  color: var(--text-muted);
+}
+
+.project-key {
+  font: 400 12.5px var(--font-mono);
+  color: var(--accent);
 }
 
 /* Server-rendered tab links reuse the Tabs component's visual language */

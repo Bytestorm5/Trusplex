@@ -12,6 +12,8 @@ export { Select } from "./components/Select";
 export type { SelectProps } from "./components/Select";
 export { Checkbox } from "./components/Checkbox";
 export type { CheckboxProps } from "./components/Checkbox";
+export { MultiSelect } from "./components/MultiSelect";
+export type { MultiSelectProps, MultiSelectOption } from "./components/MultiSelect";
 export { Radio } from "./components/Radio";
 export type { RadioProps } from "./components/Radio";
 export { Switch } from "./components/Switch";
@@ -27,6 +29,8 @@ export { TierBadge } from "./components/TierBadge";
 export type { TierBadgeProps } from "./components/TierBadge";
 export { CapabilityChip } from "./components/CapabilityChip";
 export type { CapabilityChipProps } from "./components/CapabilityChip";
+export { ServiceMark } from "./components/ServiceMark";
+export type { ServiceMarkProps } from "./components/ServiceMark";
 export { StatusDot } from "./components/StatusDot";
 export type { StatusDotProps } from "./components/StatusDot";
 

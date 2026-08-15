@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   Cable,
+  FolderGit2,
   Globe,
   LayoutDashboard,
   ScrollText,
@@ -29,6 +30,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       needs: "trusplex.domains.search",
     },
     { label: "DNS", href: "/dns", icon: <Globe {...ICON} />, needs: "trusplex.dns.read" },
+    {
+      label: "Projects",
+      href: "/projects",
+      icon: <FolderGit2 {...ICON} />,
+      needs: "trusplex.projects.read",
+    },
   ];
   const settings = [
     {

@@ -87,7 +87,13 @@ export interface LinkedWriteDeclaration {
   readonly description: string;
 }
 
-/** Catalog metadata: what the "new connection" grid renders per service. */
+/**
+ * Catalog metadata: what the "new connection" grid renders per service.
+ *
+ * The grid shows a mark, a name, capability tags, and a button — nothing
+ * else. `description` survives for the setup page and for agent surfaces
+ * that have no logos to render; it is deliberately not browse-time content.
+ */
 export interface CatalogEntry {
   /** One-sentence description of the service, in the product voice. */
   readonly description: string;
@@ -95,8 +101,46 @@ export interface CatalogEntry {
   readonly vendorUrl?: string;
   /** Where credentials/docs live. */
   readonly docsUrl?: string;
+  /**
+   * Id of a mark shipped by the design system (`github`, `cloudflare`,
+   * `google`…). Preferred over `iconUrl`: it is offline, themeable, and
+   * cannot leak a page view to the vendor.
+   */
+  readonly icon?: string;
+  /** Remote or data: URI, when no shipped mark fits. */
+  readonly iconUrl?: string;
   /** True for in-house services provisioned automatically — hidden from the grid. */
   readonly builtIn?: boolean;
+}
+
+/**
+ * A non-secret per-account setting the connector needs, declared so the
+ * setup form renders it generically. Before this existed the dashboard
+ * special-cased connector ids by hand, which put vendor knowledge in the
+ * app layer — exactly the direction the layering forbids.
+ */
+export interface ConnectorConfigField {
+  /** Key under `InstanceContext.config`. */
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "text" | "url" | "mono" | "multiline_list";
+  readonly required?: boolean;
+  readonly placeholder?: string;
+  readonly hint?: string;
+  /** Prefill for a new connection. */
+  readonly defaultValue?: string;
+}
+
+/**
+ * What to call the credential parts for this vendor. `key_pair` is
+ * `clientId`/`clientSecret` at an OIDC provider and `apikey`/`secretapikey`
+ * at Porkbun; the form should say what the vendor says.
+ */
+export interface CredentialLabels {
+  readonly apiToken?: string;
+  readonly keyId?: string;
+  readonly secret?: string;
+  readonly email?: string;
 }
 
 /**
@@ -136,8 +180,17 @@ export interface ConnectorManifest {
   readonly linkedWrites: readonly LinkedWriteDeclaration[];
   /** Declared extensions per capability. Every one carries a schema and portability annotation. */
   readonly extensions: Readonly<Record<string, readonly ExtensionDeclaration[]>>;
-  /** Which credential kinds this connector accepts. */
+  /**
+   * Which credential kinds this connector accepts. Including `"none"`
+   * alongside others means the credential is OPTIONAL (a public Git remote
+   * needs no key); `["none"]` alone means the connector is in-house
+   * infrastructure and never a Connection at all (ADR-0009).
+   */
   readonly credentialKinds: readonly Credentials["kind"][];
+  /** Vendor wording for the credential fields. */
+  readonly credentialLabels?: CredentialLabels;
+  /** Non-secret per-account settings the setup form should collect. */
+  readonly configFields?: readonly ConnectorConfigField[];
   /** Catalog card content for the connections grid. */
   readonly catalog?: CatalogEntry;
   /** Vendor-permitting smart setup; absent = manual credentials only. */

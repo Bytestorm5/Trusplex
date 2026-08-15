@@ -56,6 +56,8 @@ export {
   type ExtensionDeclaration,
   type LinkedWriteDeclaration,
   type CatalogEntry,
+  type ConnectorConfigField,
+  type CredentialLabels,
   type CredentialSetupLink,
   type CredentialSetupGuide,
   type ConnectorManifest,

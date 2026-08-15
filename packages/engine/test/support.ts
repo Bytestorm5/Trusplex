@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
-import { asCapability, type FetchLike } from "@trusplex/kernel";
+import { asCapability, type Connector, type FetchLike } from "@trusplex/kernel";
 import { DNS } from "@trusplex/capability-dns";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
 import domainSearchService from "@trusplex/service-domain-search";
@@ -43,6 +43,8 @@ export async function makeEngine(options: {
   dataDir?: string;
   vendor?: FakeVendor;
   fetch?: FetchLike;
+  /** Replaces the default set entirely — for suites testing one connector. */
+  connectors?: Connector[];
 }): Promise<{ engine: TrusplexEngine; dataDir: string; vendor: FakeVendor }> {
   const dataDir = options.dataDir ?? tempDir();
   const vendor = options.vendor ?? new FakeVendor();
@@ -50,7 +52,7 @@ export async function makeEngine(options: {
     dataDir,
     fetch: options.fetch ?? unreachableFetch,
     logger: quietLogger,
-    connectors: [vendor.connector(), domainSearchService],
+    connectors: options.connectors ?? [vendor.connector(), domainSearchService],
   });
   return { engine, dataDir, vendor };
 }

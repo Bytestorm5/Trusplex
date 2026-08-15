@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Button, Card, Input, StructuralRule, Wordmark } from "@trusplex/ui";
+import { Button, Card, Input, ServiceMark, StructuralRule, Wordmark } from "@trusplex/ui";
 import { engine } from "@/lib/engine";
 import { currentUser } from "@/lib/session";
 import { loginAction } from "@/lib/actions";
@@ -14,7 +14,7 @@ export default async function LoginPage({
   if (await currentUser()) redirect("/");
   const { error } = await searchParams;
   const eng = await engine();
-  const providers = eng.auth.oidc.listPublic();
+  const providers = eng.auth.federated.listPublic();
   const stillDefault =
     eng.auth.users.byUsername("admin")?.mustChangePassword === true;
 
@@ -49,6 +49,11 @@ export default async function LoginPage({
                   {providers.map((provider) => (
                     <a key={provider.id} href={`/api/auth/oidc/${provider.id}/start`}>
                       <Button variant="secondary" style={{ width: "100%" }}>
+                        <ServiceMark
+                          name={provider.name}
+                          src={provider.logoUrl}
+                          size={18}
+                        />
                         Continue with {provider.name}
                       </Button>
                     </a>

@@ -20,6 +20,11 @@ export const catalog = defineCatalog({
     "trusplex.accounts.read": { scopes: ["trusplex.org"] },
     "trusplex.accounts.manage": { scopes: ["trusplex.org"] },
     "trusplex.bindings.manage": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.projects.read": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.projects.manage": {
+      destructive: true,
+      scopes: ["trusplex.org", "trusplex.project"],
+    },
     "trusplex.dns.read": { scopes: ["trusplex.org", "trusplex.project"] },
     "trusplex.dns.write": { scopes: ["trusplex.org", "trusplex.project"] },
     "trusplex.dns.delete": {
@@ -78,10 +83,12 @@ export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
     {
       id: ROLES.operator,
       name: "Operator",
-      description: "Day-to-day web operations: DNS, domain search and registration.",
+      description:
+        "Day-to-day web operations: DNS, domain search and registration, and the projects repositories are imported into.",
       patterns: [
         "trusplex.dns.*",
         "trusplex.domains.*",
+        "trusplex.projects.*",
         "trusplex.accounts.read",
         "trusplex.audit.read",
       ],
@@ -95,12 +102,16 @@ export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
         "trusplex.accounts.read",
         "trusplex.audit.read",
         "trusplex.domains.search",
+        "trusplex.projects.read",
       ],
     },
   ];
-  const existing = new Set((await app.listRoles()).map((role) => role.id));
+  const existing = new Map(
+    (await app.listRoles()).map((role) => [role.id, role]),
+  );
   for (const role of wanted) {
-    if (!existing.has(role.id)) {
+    const current = existing.get(role.id);
+    if (!current) {
       await app.createRole(
         {
           id: role.id,
@@ -108,6 +119,21 @@ export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
           description: role.description,
           patterns: role.patterns,
         },
+        provenance,
+      );
+      continue;
+    }
+    // The seeded roles are ours, not the operator's, so their patterns are
+    // reconciled rather than left frozen at whatever the first boot wrote:
+    // a new capability would otherwise be invisible to every existing
+    // deployment's Operators until someone edited three roles by hand.
+    const same =
+      current.patterns.length === role.patterns.length &&
+      role.patterns.every((pattern) => current.patterns.includes(pattern));
+    if (!same) {
+      await app.updateRole(
+        role.id,
+        { description: role.description, patterns: role.patterns },
         provenance,
       );
     }

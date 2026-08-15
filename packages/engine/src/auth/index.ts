@@ -7,12 +7,12 @@
 import { AuthError } from "@trusplex/kernel";
 import type { GrantRow } from "@alfiz/core";
 import type { StateStore } from "../store/state-store.js";
-import type { CredentialVault } from "../credentials.js";
-import type { FetchLike } from "@trusplex/kernel";
 import { type AuthContext, type Authorizer, subjectUserIdOf } from "../types.js";
 import { UserService, type UserRow } from "./users.js";
 import { SessionService } from "./sessions.js";
-import { OidcService } from "./oidc.js";
+import { FederatedLoginService } from "./federated.js";
+import type { AccountService } from "../accounts.js";
+import type { InstancePool } from "../instances.js";
 import {
   ORG_SCOPE,
   ROLES,
@@ -26,18 +26,27 @@ export type RoleId = (typeof ROLES)[keyof typeof ROLES];
 export class AuthService implements Authorizer {
   readonly users: UserService;
   readonly sessions: SessionService;
-  readonly oidc: OidcService;
+  /**
+   * Federated sign-in. Providers are Connections now (ADR-0010), so this
+   * service resolves them through the account service and the instance
+   * pool rather than owning a table of its own.
+   */
+  readonly federated: FederatedLoginService;
   private readonly alfiz: AlfizRuntime;
 
   constructor(options: {
     store: StateStore;
-    vault: CredentialVault;
     masterKey: Buffer;
-    fetch: FetchLike;
+    accounts: AccountService;
+    pool: InstancePool;
   }) {
     this.users = new UserService(options.store);
     this.sessions = new SessionService(options.store, options.masterKey);
-    this.oidc = new OidcService(options.store, options.vault, options.fetch);
+    this.federated = new FederatedLoginService({
+      store: options.store,
+      accounts: options.accounts,
+      pool: options.pool,
+    });
     this.alfiz = createAlfiz(options.store);
   }
 
@@ -92,8 +101,13 @@ export class AuthService implements Authorizer {
     state: string,
     code: string,
   ): Promise<{ token: string; user: UserRow }> {
-    const claims = await this.oidc.completeLogin(state, code);
-    const user = await this.users.findOrCreateOidcUser(claims);
+    const claims = await this.federated.completeLogin(state, code);
+    const user = await this.users.findOrCreateOidcUser({
+      providerId: claims.accountId,
+      subject: claims.subject,
+      email: claims.email,
+      name: claims.name,
+    });
     // First-time federated users start as viewers; admins promote.
     const subject = `user:${user.id}` as const;
     const grants = await this.alfiz.app.listGrants({ subject });
@@ -173,4 +187,8 @@ export class AuthService implements Authorizer {
 
 export { ORG_SCOPE, ROLES, projectScope } from "./alfiz.js";
 export { DEFAULT_ADMIN, type UserRow } from "./users.js";
-export type { OidcProviderRow, OidcProviderPublic } from "./oidc.js";
+export {
+  FederatedLoginService,
+  type FederatedProviderPublic,
+  type FederatedClaims,
+} from "./federated.js";

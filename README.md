@@ -34,7 +34,7 @@ Sign in with **`admin` / `admin`**. You will be forced to change it immediately 
 
 State lives in a **local SQLite database** by default (`./data/trusplex.db`, plus envelope-encrypted credentials and the master key file; see ADR-0007). For a **remote database**, set `TRUSPLEX_DATABASE_URL=postgres://…` — writes are fully transactional across nodes. Existing JSON-store data (the original ADR-0004 layout) is imported automatically on first boot. Set `TRUSPLEX_DATA_DIR` and `TRUSPLEX_MASTER_KEY` (64 hex chars) in production; without them a data dir and key file are created on first boot.
 
-Add a Cloudflare connection under **Settings → Connections** with a scoped API token (verified before anything is stored). Add users, roles, and any OIDC-compliant SSO provider under **Settings → Access**.
+Add a Cloudflare or GitHub connection under **Settings → Connections** with a scoped token (verified before anything is stored) — identity providers live there too, since a client id and secret is a credential. Import repositories into projects under **Projects**. Add users and roles under **Settings → Access**.
 
 ## Repository map
 
@@ -49,12 +49,17 @@ packages/
     dns/                  Core schemas, verbs, declaration features, conformance suite
     domain-registration/  same, for registrars
     domain-search/        same, for search signals (implemented in-house)
+    git-transport/        same, for repositories + the Git wire protocol parser
+    identity-provider/    same, for OIDC discovery, PKCE, and verified claims
   connectors/
     cloudflare/           dns (full write path) + domain_registration (honest about its gaps)
+    github/               git_transport — REST discovery, refs over git-upload-pack
+    git-remote/           git_transport for any bare remote; the Custom option
+    oidc/                 identity_provider — Google, Entra, Okta, Auth0, Keycloak, Authentik, Custom
   services/
     domain-search/        the in-house T4 implementation — structurally a connector
   registry/   capability ↔ connector resolution; the §8.6 account-resolution rules
-  engine/     state, credentials, accounts, bindings, audit, auth (password+OIDC+Alfiz), jobs
+  engine/     state, credentials, accounts, bindings, projects, audit, auth (password+OIDC+Alfiz), jobs
   ui/         the Trusplex design system as typed React components + one stylesheet
 tooling/      shared tsconfig / eslint / vitest presets
 docs/         architecture spec, ADRs, feature docs
@@ -79,4 +84,4 @@ pnpm verify   # build + typecheck + tests + lint + dependency-cruiser
 
 ## Auth & permissions
 
-Login is username/password (seeded `admin`/`admin`, forced change) plus any number of user-added OIDC providers (Okta, Entra, Google, Keycloak — anything with a discovery document). Authorization is [Alfiz](https://www.alfiz.dev): the permission catalog lives in code (`packages/engine/src/auth/alfiz.ts`), users hold role grants (`Admin`, `Operator`, `Viewer`), and every engine entry point — web, worker, MCP alike — checks the same gate. See [`docs/auth.md`](docs/auth.md).
+Login is username/password (seeded `admin`/`admin`, forced change) plus any number of OIDC provider *connections* (Okta, Entra, Google, Auth0, Keycloak, Authentik — or Custom, for anything with a discovery document). Authorization is [Alfiz](https://www.alfiz.dev): the permission catalog lives in code (`packages/engine/src/auth/alfiz.ts`), users hold role grants (`Admin`, `Operator`, `Viewer`), and every engine entry point — web, worker, MCP alike — checks the same gate. See [`docs/auth.md`](docs/auth.md).

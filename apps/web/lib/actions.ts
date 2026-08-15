@@ -12,7 +12,11 @@ import { revalidatePath } from "next/cache";
 import {
   asAccountId,
   asCapability,
+  asConnectorId,
+  asProjectId,
+  type ConnectorManifest,
   type Credentials,
+  ValidationError,
 } from "@trusplex/kernel";
 import { type RoleId } from "@trusplex/engine";
 import { engine } from "./engine";
@@ -157,6 +161,53 @@ function capsOf(data: FormData): ReturnType<typeof asCapability>[] {
     .map((capability) => asCapability(capability));
 }
 
+/**
+ * Non-secret settings, read from `config.<key>` fields the MANIFEST
+ * declared. The app never names a vendor's settings itself — that
+ * knowledge belongs to the connector (spec §9.1).
+ */
+function configOf(
+  data: FormData,
+  manifest: ConnectorManifest,
+): Record<string, unknown> {
+  const config: Record<string, unknown> = {};
+  for (const field of manifest.configFields ?? []) {
+    const value = String(data.get(`config.${field.key}`) ?? "").trim();
+    if (value === "") continue;
+    config[field.key] = value;
+  }
+  return config;
+}
+
+/**
+ * The credential the form carries, in whatever shape this connector
+ * accepts. `null` means "nothing was entered": on create that is only
+ * legal when the connector says the credential is optional, and on update
+ * it means keep the current one.
+ */
+function credentialsOf(
+  data: FormData,
+  manifest: ConnectorManifest,
+): Credentials | null {
+  const kinds = manifest.credentialKinds;
+  const token = str(data, "token");
+  const keyId = str(data, "keyId");
+  const secret = str(data, "secret");
+  const email = str(data, "email");
+
+  if (kinds.includes("api_token") && token !== "") {
+    return { kind: "api_token", token };
+  }
+  if (kinds.includes("key_pair") && keyId !== "") {
+    // The secret may legitimately be empty: a public OAuth client has none.
+    return { kind: "key_pair", keyId, secret };
+  }
+  if (kinds.includes("email_key") && email !== "" && token !== "") {
+    return { kind: "email_key", email, key: token };
+  }
+  return null;
+}
+
 export async function addAccountAction(data: FormData): Promise<void> {
   const { auth } = await requireUser();
   const eng = await engine();
@@ -164,22 +215,22 @@ export async function addAccountAction(data: FormData): Promise<void> {
   const back = `/settings/connections/setup?connector=${connectorId}`;
   try {
     await eng.auth.require(auth, "trusplex.accounts.manage");
-    const kind = str(data, "credentialKind") || "api_token";
-    const credentials: Credentials =
-      kind === "email_key"
-        ? { kind: "email_key", email: str(data, "email"), key: str(data, "key") }
-        : { kind: "api_token", token: str(data, "token") };
-    const config: Record<string, unknown> = {};
-    const cfAccount = str(data, "cloudflareAccountId");
-    if (cfAccount) config["cloudflareAccountId"] = cfAccount;
+    const manifest = eng.registry.get(asConnectorId(connectorId)).manifest;
+    const entered = credentialsOf(data, manifest);
+    if (!entered && !manifest.credentialKinds.includes("none")) {
+      throw new ValidationError(
+        `${manifest.displayName} needs a credential before it can be verified.`,
+      );
+    }
     const enabledCapabilities = capsOf(data);
 
     const { account, duplicateOf } = await eng.accounts.add({
-      connectorId: connectorId as never,
+      connectorId: asConnectorId(connectorId),
       label: str(data, "label"),
+      ...(str(data, "slug") ? { slug: str(data, "slug") } : {}),
       description: str(data, "description"),
-      credentials,
-      config,
+      credentials: entered ?? { kind: "none" },
+      config: configOf(data, manifest),
       ...(enabledCapabilities.length > 0 ? { enabledCapabilities } : {}),
     });
     // Bind exactly the capabilities the user selected — a connection may be
@@ -220,10 +271,13 @@ export async function updateAccountAction(data: FormData): Promise<void> {
     await eng.auth.require(auth, "trusplex.accounts.manage");
     const enabledCapabilities = capsOf(data);
     const before = eng.accounts.get(accountId);
+    const manifest = eng.registry.get(before.connectorId).manifest;
 
     await eng.accounts.update(accountId, {
       label: str(data, "label"),
+      slug: str(data, "slug") || before.slug,
       description: str(data, "description"),
+      config: configOf(data, manifest),
       ...(enabledCapabilities.length > 0 ? { enabledCapabilities } : {}),
     });
 
@@ -250,13 +304,11 @@ export async function updateAccountAction(data: FormData): Promise<void> {
     }
 
     // Optional credential rotation, with the §8.4 swap gate.
-    const token = str(data, "token");
-    if (token) {
-      await eng.accounts.rotateCredentials(
-        accountId,
-        { kind: "api_token", token },
-        { confirmSwap: data.get("confirmSwap") === "on" },
-      );
+    const rotated = credentialsOf(data, manifest);
+    if (rotated) {
+      await eng.accounts.rotateCredentials(accountId, rotated, {
+        confirmSwap: data.get("confirmSwap") === "on",
+      });
     }
   } catch (error) {
     if (isRedirect(error)) throw error;
@@ -335,37 +387,61 @@ export async function setUserActiveAction(data: FormData): Promise<void> {
   redirect("/settings/access");
 }
 
-export async function addOidcProviderAction(data: FormData): Promise<void> {
+// ── projects (repositories imported through Git connections) ─────────
+
+export async function importRepositoriesAction(data: FormData): Promise<void> {
   const { auth } = await requireUser();
   const eng = await engine();
+  const accountId = asAccountId(str(data, "accountId"));
+  const back = `/projects?connection=${accountId}`;
+  let imported = 0;
   try {
-    await eng.auth.require(auth, "trusplex.auth.manage");
-    const secret = str(data, "clientSecret");
-    await eng.auth.oidc.addProvider({
-      name: str(data, "name"),
-      issuer: str(data, "issuer"),
-      clientId: str(data, "clientId"),
-      clientSecret: secret === "" ? null : secret,
-      ...(str(data, "scopes") ? { scopes: str(data, "scopes") } : {}),
+    const fullNames = data
+      .getAll("repository")
+      .map((value) => String(value))
+      .filter(Boolean);
+    const results = await eng.git.importRepositories(auth, {
+      accountId,
+      fullNames,
     });
+    imported = results.filter((result) => !result.alreadyImported).length;
   } catch (error) {
-    backWithError("/settings/access", error);
+    backWithError(back, error);
   }
-  revalidatePath("/settings/access");
-  redirect("/settings/access");
+  revalidatePath("/projects");
+  redirect(
+    `/projects?saved=${encodeURIComponent(
+      imported === 0
+        ? "Already imported — nothing changed."
+        : `Imported ${imported} repositor${imported === 1 ? "y" : "ies"}.`,
+    )}`,
+  );
 }
 
-export async function removeOidcProviderAction(data: FormData): Promise<void> {
+export async function syncProjectAction(data: FormData): Promise<void> {
   const { auth } = await requireUser();
   const eng = await engine();
   try {
-    await eng.auth.require(auth, "trusplex.auth.manage");
-    await eng.auth.oidc.removeProvider(str(data, "providerId"));
+    await eng.git.syncProject(auth, asProjectId(str(data, "projectId")));
   } catch (error) {
-    backWithError("/settings/access", error);
+    backWithError("/projects", error);
   }
-  revalidatePath("/settings/access");
-  redirect("/settings/access");
+  revalidatePath("/projects");
+  redirect("/projects");
+}
+
+export async function removeProjectAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  try {
+    await eng.git.removeProject(auth, asProjectId(str(data, "projectId")));
+  } catch (error) {
+    backWithError("/projects", error);
+  }
+  revalidatePath("/projects");
+  redirect(
+    `/projects?saved=${encodeURIComponent("Project removed. The repository is untouched.")}`,
+  );
 }
 
 // Next encodes redirect() as a thrown error; don't swallow it.

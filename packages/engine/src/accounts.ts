@@ -22,10 +22,43 @@ import type { InstancePool } from "./instances.js";
 
 const TABLE = "provider_accounts";
 
+const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const SLUG_MAX = 24;
+
+/**
+ * The ADR-0009 reverse rule: `["none"]` and nothing else means the
+ * connector needs no key, so it is engine infrastructure and never a
+ * Connection. Listing `none` ALONGSIDE real kinds is a different claim —
+ * "the credential is optional" — which a public Git remote legitimately
+ * makes.
+ */
+export const isInHouseManifest = (
+  credentialKinds: readonly string[],
+): boolean => credentialKinds.length === 1 && credentialKinds[0] === "none";
+
+/** `Custom Git remote` → `CustomGitRemote`; the ordinal is added by the caller. */
+export const slugBaseOf = (displayName: string): string => {
+  const compact = displayName
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join("")
+    .slice(0, SLUG_MAX);
+  return compact.length > 0 ? compact : "Connection";
+};
+
 export interface ProviderAccountRow {
   id: AccountId;
   connectorId: ConnectorId;
   label: string;
+  /**
+   * Short, stable, operator-visible key for this connection — `GitHub1`,
+   * `Cloudflare2`. It exists because things derived from a connection have
+   * to name it: a project imported from a repository is
+   * `GitHub1/Bytestorm5/Trusplex`, and `Bytestorm5/Trusplex` alone would
+   * collide the moment a second host serves the same path.
+   */
+  slug: string;
   /** Free-form operator notes: whose account, what it's for. */
   description: string;
   credentialRef: string;
@@ -68,16 +101,38 @@ export class AccountService {
     return account;
   }
 
+  /**
+   * The next free slug for a connector — what the setup form prefills.
+   * `GitHub`, `GitHub2`, `GitHub3`: the first one carries no ordinal only
+   * if nothing has claimed the bare name, so the sequence reads naturally
+   * however many accounts exist.
+   */
+  nextSlug(connectorId: ConnectorId): string {
+    const base = slugBaseOf(this.pool.connector(connectorId).manifest.displayName);
+    const taken = new Set(this.list().map((row) => row.slug.toLowerCase()));
+    for (let ordinal = 1; ordinal < 1000; ordinal += 1) {
+      const candidate = `${base}${ordinal}`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return `${base}${ulid()}`;
+  }
+
   async add(input: {
     connectorId: ConnectorId;
     label: string;
+    slug?: string;
     description?: string;
     credentials: Credentials;
     config?: Record<string, unknown>;
     enabledCapabilities?: Capability[];
+    /**
+     * Migration escape hatch ONLY: skip the vendor round-trip. Boot must
+     * not fail because someone's identity provider is having a bad morning.
+     */
+    probe?: boolean;
   }): Promise<AddAccountResult> {
     const connector = this.pool.connector(input.connectorId);
-    if (connector.manifest.credentialKinds.includes("none")) {
+    if (isInHouseManifest(connector.manifest.credentialKinds)) {
       throw new ValidationError(
         `${input.connectorId} is an in-house service — provisioned automatically, never a Connection (ADR-0009)`,
       );
@@ -90,22 +145,30 @@ export class AccountService {
     if (input.enabledCapabilities) {
       this.assertSubsetOfManifest(input.enabledCapabilities, connector.manifest.capabilities, input.connectorId);
     }
+    const slug = this.assertFreeSlug(
+      input.slug ?? this.nextSlug(input.connectorId),
+      null,
+    );
 
     const accountId = asAccountId(`acct_${ulid()}`);
     // Verify the credentials and capture the vendor-side identity before
     // persisting anything.
-    const fingerprint = await this.pool.probeIdentify(
-      input.connectorId,
-      accountId,
-      input.credentials,
-      input.config ?? {},
-    );
+    const fingerprint =
+      input.probe === false
+        ? null
+        : await this.pool.probeIdentify(
+            input.connectorId,
+            accountId,
+            input.credentials,
+            input.config ?? {},
+          );
 
     const credentialRef = await this.vault.put(input.credentials);
     const account: ProviderAccountRow = {
       id: accountId,
       connectorId: input.connectorId,
       label: input.label,
+      slug,
       description: input.description ?? "",
       credentialRef,
       config: input.config ?? {},
@@ -185,7 +248,9 @@ export class AccountService {
     accountId: AccountId,
     patch: {
       label?: string;
+      slug?: string;
       description?: string;
+      config?: Record<string, unknown>;
       enabledCapabilities?: Capability[];
     },
   ): Promise<ProviderAccountRow> {
@@ -201,6 +266,10 @@ export class AccountService {
         account.connectorId,
       );
     }
+    const slug =
+      patch.slug === undefined || patch.slug === account.slug
+        ? undefined
+        : this.assertFreeSlug(patch.slug, accountId);
     const updated = await this.store.update<ProviderAccountRow, ProviderAccountRow>(
       TABLE,
       (rows) => {
@@ -209,9 +278,11 @@ export class AccountService {
             ? {
                 ...row,
                 ...(patch.label !== undefined ? { label: patch.label } : {}),
+                ...(slug !== undefined ? { slug } : {}),
                 ...(patch.description !== undefined
                   ? { description: patch.description }
                   : {}),
+                ...(patch.config !== undefined ? { config: patch.config } : {}),
                 ...(patch.enabledCapabilities
                   ? { enabledCapabilities: patch.enabledCapabilities }
                   : {}),
@@ -221,8 +292,31 @@ export class AccountService {
         return { rows: next, result: next.find((r) => r.id === accountId)! };
       },
     );
-    if (patch.enabledCapabilities) this.pool.evict(accountId);
+    // Capability narrowing changes what feature services may call; a config
+    // change changes what the instance IS. Either way the pooled instance
+    // is stale.
+    if (patch.enabledCapabilities || patch.config) this.pool.evict(accountId);
     return updated;
+  }
+
+  /** Slugs are the human key for a connection — one owner, no collisions. */
+  private assertFreeSlug(slug: string, self: AccountId | null): string {
+    const trimmed = slug.trim();
+    if (!SLUG_PATTERN.test(trimmed) || trimmed.length > SLUG_MAX) {
+      throw new ValidationError(
+        `Connection key ${JSON.stringify(slug)} must be ${SLUG_MAX} characters or fewer of letters, digits, - and _, starting with a letter or digit.`,
+      );
+    }
+    const clash = this.list().find(
+      (row) =>
+        row.id !== self && row.slug.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (clash) {
+      throw new ValidationError(
+        `Connection key ${trimmed} is already used by ${clash.label}.`,
+      );
+    }
+    return trimmed;
   }
 
   private assertSubsetOfManifest(

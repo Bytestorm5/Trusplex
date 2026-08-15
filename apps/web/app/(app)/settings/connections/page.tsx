@@ -1,7 +1,16 @@
 import Link from "next/link";
-import { Badge, Button, Card, CapabilityChip, Input } from "@trusplex/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CapabilityChip,
+  Input,
+  MultiSelect,
+  ServiceMark,
+} from "@trusplex/ui";
 import { engine } from "@/lib/engine";
 import { requireUser } from "@/lib/session";
+import { markGlyph } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -17,22 +26,11 @@ const statusTone = {
  * Rendered greyed and unlinked — the live grid is driven by installed
  * connector manifests, never by wishes.
  */
-const PLANNED: Array<{ name: string; description: string; capabilities: string[] }> = [
-  {
-    name: "Porkbun",
-    description: "The second registrar+DNS connector — the honest-abstraction test (ADR-0006).",
-    capabilities: ["dns", "domain_registration"],
-  },
-  {
-    name: "USPTO TSDR",
-    description: "US federal trademark register screening.",
-    capabilities: ["trademark_search"],
-  },
-  {
-    name: "EUIPO",
-    description: "EU trade mark register screening.",
-    capabilities: ["trademark_search"],
-  },
+const PLANNED: Array<{ name: string; capabilities: string[] }> = [
+  { name: "Porkbun", capabilities: ["dns", "domain_registration"] },
+  { name: "GitLab", capabilities: ["git_transport"] },
+  { name: "USPTO TSDR", capabilities: ["trademark_search"] },
+  { name: "EUIPO", capabilities: ["trademark_search"] },
 ];
 
 export default async function ConnectionsPage({
@@ -41,7 +39,7 @@ export default async function ConnectionsPage({
   searchParams: Promise<{
     tab?: string;
     q?: string;
-    capability?: string;
+    capability?: string | string[];
     error?: string;
     warning?: string;
     saved?: string;
@@ -56,37 +54,50 @@ export default async function ConnectionsPage({
   const tab = params.tab === "new" ? "new" : "connected";
   const accounts = eng.accounts.list();
   const connectors = eng.registry.all();
-  const capabilityFilter = params.capability ?? "";
   const q = (params.q ?? "").toLowerCase();
-
-  // Every capability any installed OR planned service mentions — the filter
-  // vocabulary keeps up with the capability catalog, not the other way round.
-  const allCapabilities = [
-    ...new Set([
-      ...connectors.flatMap((c) => c.manifest.capabilities as readonly string[]),
-      ...PLANNED.flatMap((p) => p.capabilities),
-    ]),
-  ].sort();
+  const capabilityFilter =
+    params.capability === undefined
+      ? []
+      : Array.isArray(params.capability)
+        ? params.capability
+        : [params.capability];
 
   // The reverse of the key rule (ADR-0009): connectors that need no key are
   // in-house engine infrastructure, not Connections — never in the catalog.
-  const available = connectors
-    .filter((c) => !c.manifest.credentialKinds.includes("none"))
-    .filter(
-      (c) =>
-        !capabilityFilter ||
-        (c.manifest.capabilities as readonly string[]).includes(capabilityFilter),
-    )
-    .filter((c) => !q || c.manifest.displayName.toLowerCase().includes(q));
+  const connectable = connectors.filter((connector) => {
+    const kinds = connector.manifest.credentialKinds;
+    return !(kinds.length === 1 && kinds[0] === "none");
+  });
 
-  const planned = PLANNED.filter(
-    (p) => !capabilityFilter || p.capabilities.includes(capabilityFilter),
-  ).filter((p) => !q || p.name.toLowerCase().includes(q));
+  // Every capability any connectable OR planned service mentions — the
+  // filter vocabulary keeps up with the catalog, not the other way round.
+  const capabilityCounts = new Map<string, number>();
+  for (const capability of [
+    ...connectable.flatMap((c) => c.manifest.capabilities as readonly string[]),
+    ...PLANNED.flatMap((p) => p.capabilities),
+  ]) {
+    capabilityCounts.set(capability, (capabilityCounts.get(capability) ?? 0) + 1);
+  }
+  const capabilityOptions = [...capabilityCounts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([value, count]) => ({ value, label: value, count }));
 
-  const tabHref = (t: string) => {
-    const query = new URLSearchParams({ tab: t });
-    return `/settings/connections?${query.toString()}`;
-  };
+  const matches = (capabilities: readonly string[], name: string): boolean =>
+    (capabilityFilter.length === 0 ||
+      capabilityFilter.some((capability) => capabilities.includes(capability))) &&
+    (q === "" || name.toLowerCase().includes(q));
+
+  const available = connectable.filter((connector) =>
+    matches(
+      connector.manifest.capabilities as readonly string[],
+      connector.manifest.displayName,
+    ),
+  );
+  const planned = PLANNED.filter((entry) =>
+    matches(entry.capabilities, entry.name),
+  );
+
+  const tabHref = (t: string) => `/settings/connections?tab=${t}`;
 
   return (
     <>
@@ -119,6 +130,7 @@ export default async function ConnectionsPage({
             <thead>
               <tr>
                 <th>Connection</th>
+                <th>Key</th>
                 <th>Connector</th>
                 <th>Serving</th>
                 <th>Status</th>
@@ -128,7 +140,7 @@ export default async function ConnectionsPage({
             <tbody>
               {accounts.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="dim">
+                  <td colSpan={6} className="dim">
                     Nothing connected yet —{" "}
                     <Link href={tabHref("new")}>add a connection</Link>.
                   </td>
@@ -143,6 +155,9 @@ export default async function ConnectionsPage({
                           {account.description}
                         </div>
                       ) : null}
+                    </td>
+                    <td>
+                      <span className="project-key">{account.slug}</span>
                     </td>
                     <td className="mono">{account.connectorId}</td>
                     <td>
@@ -175,35 +190,22 @@ export default async function ConnectionsPage({
       ) : (
         <div className="stack">
           <Card>
-            <form method="get" className="row">
+            <form method="get" className="filter-bar">
               <input type="hidden" name="tab" value="new" />
               <Input
                 label="Search services"
                 name="q"
-                placeholder="cloudflare"
+                placeholder="github"
                 defaultValue={params.q ?? ""}
               />
-              <div>
-                <div
-                  style={{
-                    font: "var(--text-label)",
-                    letterSpacing: "var(--tracking-label)",
-                    textTransform: "uppercase",
-                    color: "var(--text-muted)",
-                    marginBottom: 6,
-                  }}
-                >
-                  Capability
-                </div>
-                <select name="capability" className="tpx-select-el" defaultValue={capabilityFilter}>
-                  <option value="">all capabilities</option>
-                  {allCapabilities.map((capability) => (
-                    <option key={capability} value={capability}>
-                      {capability}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <MultiSelect
+                label="Capability"
+                name="capability"
+                options={capabilityOptions}
+                selected={capabilityFilter}
+                placeholder="all capabilities"
+                submitOnChange
+              />
               <Button type="submit" variant="secondary">
                 Filter
               </Button>
@@ -214,12 +216,15 @@ export default async function ConnectionsPage({
             {available.map((connector) => (
               <div key={connector.id} className="catalog-card">
                 <div className="catalog-card-head">
+                  <ServiceMark
+                    name={connector.manifest.displayName}
+                    src={connector.manifest.catalog?.iconUrl ?? null}
+                    glyph={markGlyph(connector.manifest.catalog?.icon)}
+                  />
                   <span className="catalog-card-name">
                     {connector.manifest.displayName}
                   </span>
-                  <Badge tone="ok">available</Badge>
                 </div>
-                <p>{connector.manifest.catalog?.description ?? ""}</p>
                 <div className="catalog-card-caps">
                   {connector.manifest.capabilities.map((capability) => (
                     <CapabilityChip key={capability} id={capability} />
@@ -235,14 +240,16 @@ export default async function ConnectionsPage({
             {planned.map((entry) => (
               <div key={entry.name} className="catalog-card catalog-card--planned">
                 <div className="catalog-card-head">
+                  <ServiceMark name={entry.name} />
                   <span className="catalog-card-name">{entry.name}</span>
-                  <Badge tone="neutral">planned</Badge>
                 </div>
-                <p>{entry.description}</p>
                 <div className="catalog-card-caps">
                   {entry.capabilities.map((capability) => (
                     <CapabilityChip key={capability} id={capability} />
                   ))}
+                </div>
+                <div className="catalog-card-status">
+                  <Badge tone="neutral">planned</Badge>
                 </div>
               </div>
             ))}

@@ -13,7 +13,19 @@ export {
   subjectUserIdOf,
 } from "./types.js";
 export type { ProviderAccountRow, AddAccountResult } from "./accounts.js";
-export type { ProjectRow } from "./bindings.js";
+export { isInHouseManifest, slugBaseOf } from "./accounts.js";
+export type {
+  ProjectRow,
+  ProjectSource,
+  GitProjectSource,
+} from "./bindings.js";
+export {
+  GitService,
+  projectKeyOf,
+  type GitConnectionSummary,
+  type RepositoryListing,
+  type ImportedProject,
+} from "./git.js";
 export type { AuditEventRow } from "./audit.js";
 export type { DnsEdit, DnsChangeRow, ZoneWithAccount } from "./dns.js";
 export type {
@@ -27,8 +39,8 @@ export {
   projectScope,
   DEFAULT_ADMIN,
   type UserRow,
-  type OidcProviderRow,
-  type OidcProviderPublic,
+  type FederatedProviderPublic,
+  type FederatedClaims,
   type RoleId,
 } from "./auth/index.js";
 export { PropagationChecker, normalise, type ExpectedState } from "./propagation.js";

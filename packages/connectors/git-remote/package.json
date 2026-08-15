@@ -1,0 +1,33 @@
+{
+  "name": "@trusplex/connector-git-remote",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Custom Git remote connector: any Git host or bare remote reachable over smart HTTP. Repositories are configured by URL; refs and fetch go over the Git wire protocol.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trusplex/capability-git-transport": "workspace:*",
+    "@trusplex/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@trusplex/vitest-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

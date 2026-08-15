@@ -22,7 +22,11 @@ import {
   DOMAIN_SEARCH,
   type DomainSearchCapability,
 } from "@trusplex/capability-domain-search";
+import { IDENTITY_PROVIDER } from "@trusplex/capability-identity-provider";
 import cloudflare from "@trusplex/connector-cloudflare";
+import github from "@trusplex/connector-github";
+import gitRemote from "@trusplex/connector-git-remote";
+import identityProviderConnectors from "@trusplex/connector-oidc";
 import domainSearchService from "@trusplex/service-domain-search";
 import { TokenBucketLimiter } from "./ratelimit.js";
 import { type StateStore } from "./store/state-store.js";
@@ -36,6 +40,7 @@ import { AccountService } from "./accounts.js";
 import { BindingService, type ProjectRow } from "./bindings.js";
 import { AuditLog } from "./audit.js";
 import { DnsService } from "./dns.js";
+import { GitService } from "./git.js";
 import { SearchService } from "./search.js";
 import { PropagationChecker } from "./propagation.js";
 import { JobRunner } from "./jobs.js";
@@ -86,7 +91,7 @@ export interface EngineOptions {
   fetch?: FetchLike;
   clock?: Clock;
   logger?: Logger;
-  /** Default: cloudflare + the in-house domain-search service. */
+  /** Default: every shipped connector plus the in-house services. */
   connectors?: Connector[];
   /** Extra resolvers for propagation checks. */
   dohResolvers?: string[];
@@ -104,6 +109,7 @@ export class TrusplexEngine {
   readonly bindings: BindingService;
   readonly audit: AuditLog;
   readonly dns: DnsService;
+  readonly git: GitService;
   readonly search: SearchService;
   readonly jobs: JobRunner;
   readonly auth: AuthService;
@@ -116,6 +122,7 @@ export class TrusplexEngine {
     bindings: BindingService;
     audit: AuditLog;
     dns: DnsService;
+    git: GitService;
     search: SearchService;
     jobs: JobRunner;
     auth: AuthService;
@@ -127,6 +134,7 @@ export class TrusplexEngine {
     this.bindings = options.bindings;
     this.audit = options.audit;
     this.dns = options.dns;
+    this.git = options.git;
     this.search = options.search;
     this.jobs = options.jobs;
     this.auth = options.auth;
@@ -135,9 +143,15 @@ export class TrusplexEngine {
     this.store = options.store;
   }
 
-  /** The default project — the first slice is single-project. */
+  /**
+   * The workspace project — the sourceless one every capability binding
+   * hangs off. Repository-backed projects are created beside it (ADR-0010);
+   * feature services still resolve bindings here until per-project binding
+   * lands.
+   */
   defaultProject(): ProjectRow {
-    return this.bindings.listProjects()[0]!;
+    const projects = this.bindings.listProjects();
+    return projects.find((project) => project.source === null) ?? projects[0]!;
   }
 
   /** Release database connections/handles. Call on graceful shutdown. */
@@ -159,6 +173,9 @@ export async function createEngine(
   const registry = new ConnectorRegistry();
   for (const connector of options.connectors ?? [
     cloudflare,
+    github,
+    gitRemote,
+    ...identityProviderConnectors,
     domainSearchService,
   ]) {
     registry.register(connector);
@@ -169,7 +186,15 @@ export async function createEngine(
   const accounts = new AccountService(store, vault, pool);
   const bindings = new BindingService(store);
   const audit = new AuditLog(store);
-  const auth = new AuthService({ store, vault, masterKey, fetch: fetchImpl });
+  const auth = new AuthService({ store, masterKey, accounts, pool });
+
+  const git = new GitService({
+    accounts,
+    pool,
+    bindings,
+    audit,
+    authorizer: auth,
+  });
 
   const dns = new DnsService({
     accounts,
@@ -231,6 +256,7 @@ export async function createEngine(
     bindings,
     audit,
     dns,
+    git,
     search,
     jobs,
     auth,
@@ -241,6 +267,9 @@ export async function createEngine(
 
   await auth.seed();
   await bindings.ensureDefaultProject();
+  await bindings.backfillProjectKeys();
+  await backfillAccountSlugs(accounts, logger);
+  await migrateLegacyOidcProviders({ store, accounts, vault, logger });
 
   // Migration: earlier slices provisioned in-house services as Provider
   // Accounts. The reverse rule retired that — clean up any stale rows so
@@ -314,4 +343,117 @@ function loadMasterKey(options: EngineOptions): Buffer {
   const key = randomBytes(32);
   writeFileSync(keyFile, key.toString("hex"), { mode: 0o600 });
   return key;
+}
+
+/**
+ * Backfill for deployments that predate connection keys (ADR-0010).
+ * Projects imported from repositories are named after their connection, so
+ * every connection needs one — assigned in creation order, so the first
+ * GitHub connection is `GitHub1` however long it has existed.
+ */
+async function backfillAccountSlugs(
+  accounts: AccountService,
+  logger: Logger,
+): Promise<void> {
+  const missing = accounts.list().filter((account) => !account.slug);
+  for (const account of missing) {
+    await accounts.update(account.id, {
+      slug: accounts.nextSlug(account.connectorId),
+    });
+  }
+  if (missing.length > 0) {
+    logger.info("assigned keys to existing connections", {
+      count: missing.length,
+    });
+  }
+}
+
+/** The pre-ADR-0010 bespoke OIDC provider row. */
+interface LegacyOidcProviderRow {
+  id: string;
+  name: string;
+  issuer: string;
+  clientId: string;
+  clientSecretRef: string | null;
+  scopes: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+/**
+ * Migration: identity providers used to live in their own table with their
+ * own half of a credential model. They are Connections now — a client id
+ * and secret is a credential, and the key rule (ADR-0009) does not make
+ * exceptions for the login page.
+ *
+ * Each legacy row becomes a Provider Account of the `oidc` (Custom)
+ * connector; users federated through it keep working because their
+ * `source` is rewritten to the new account id. Discovery is NOT probed:
+ * boot must not fail because someone's IdP is having a bad morning.
+ */
+async function migrateLegacyOidcProviders(options: {
+  store: StateStore;
+  accounts: AccountService;
+  vault: CredentialVault;
+  logger: Logger;
+}): Promise<void> {
+  const legacy = options.store.read<LegacyOidcProviderRow>("oidc_providers");
+  if (legacy.length === 0) return;
+
+  for (const row of legacy) {
+    let clientSecret = "";
+    if (row.clientSecretRef) {
+      try {
+        const revealed = options.vault.reveal(row.clientSecretRef);
+        if (revealed.kind === "api_token") clientSecret = revealed.token;
+      } catch {
+        // An unreadable secret must not strand the provider: the connection
+        // is created without one and the operator rotates it in.
+        options.logger.warn("could not read legacy OIDC client secret", {
+          provider: row.name,
+        });
+      }
+    }
+
+    const { account } = await options.accounts.add({
+      connectorId: asConnectorId("oidc"),
+      label: row.name,
+      description: "Migrated from the legacy SSO settings.",
+      credentials: {
+        kind: "key_pair",
+        keyId: row.clientId,
+        secret: clientSecret,
+      },
+      config: { issuer: row.issuer, scopes: row.scopes },
+      enabledCapabilities: [IDENTITY_PROVIDER],
+      probe: false,
+    });
+    if (!row.enabled) {
+      await options.accounts.setStatus(account.id, "disabled");
+    }
+
+    // Federated users are linked by `oidc:<providerId>`; repoint them at
+    // the new account or every SSO user silently becomes a stranger.
+    await options.store.update<{ id: string; source: string }>(
+      "users",
+      (rows) => ({
+        rows: rows.map((user) =>
+          user.source === `oidc:${row.id}`
+            ? { ...user, source: `oidc:${account.id}` }
+            : user,
+        ),
+      }),
+    );
+    if (row.clientSecretRef) {
+      await options.vault.destroy(row.clientSecretRef);
+    }
+    options.logger.info("migrated legacy SSO provider into a Connection", {
+      provider: row.name,
+      accountId: account.id,
+    });
+  }
+
+  await options.store.update<LegacyOidcProviderRow>("oidc_providers", () => ({
+    rows: [],
+  }));
 }

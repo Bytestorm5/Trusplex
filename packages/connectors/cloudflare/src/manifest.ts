@@ -74,10 +74,23 @@ export const cloudflareManifest: ConnectorManifest = {
     [DOMAIN_REGISTRATION]: [],
   },
   credentialKinds: ["api_token", "email_key"],
+  credentialLabels: {
+    apiToken: "API token",
+    email: "Account email",
+  },
+  configFields: [
+    {
+      key: "cloudflareAccountId",
+      label: "Cloudflare account id",
+      kind: "mono",
+      hint: "Only needed when the token can see several accounts.",
+    },
+  ],
   catalog: {
     description:
       "DNS zones and records with the full write path, plus visibility into domains held at Cloudflare Registrar. Registrar takes no new registrations by API — the declaration says so.",
     vendorUrl: "https://www.cloudflare.com",
+    icon: "cloudflare",
     docsUrl:
       "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
   },

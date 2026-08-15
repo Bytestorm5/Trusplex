@@ -2,6 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { engine } from "@/lib/engine";
 import { errorMessage } from "@/lib/format";
 
+/**
+ * `providerId` is the identity provider's Provider Account id: providers
+ * are Connections now (ADR-0010). The path shape is unchanged so redirect
+ * URIs already configured at a vendor keep working.
+ */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ providerId: string }> },
@@ -13,7 +18,7 @@ export async function GET(
     request.nextUrl.origin,
   ).toString();
   try {
-    const { authorizationUrl } = await eng.auth.oidc.beginLogin(
+    const { authorizationUrl } = await eng.auth.federated.beginLogin(
       providerId,
       redirectUri,
     );
