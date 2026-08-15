@@ -7,6 +7,7 @@ import {
   Input,
   MultiSelect,
   ServiceMark,
+  StructuralRule,
 } from "@trusplex/ui";
 import { engine } from "@/lib/engine";
 import { requireUser } from "@/lib/session";
@@ -31,6 +32,15 @@ const PLANNED: Array<{ name: string; capabilities: string[] }> = [
   { name: "GitLab", capabilities: ["git_transport"] },
   { name: "USPTO TSDR", capabilities: ["trademark_search"] },
   { name: "EUIPO", capabilities: ["trademark_search"] },
+];
+
+/** The section's capability first, then the rest in their manifest order. */
+const orderedFor = (
+  capability: string,
+  capabilities: readonly string[],
+): string[] => [
+  capability,
+  ...capabilities.filter((entry) => entry !== capability),
 ];
 
 export default async function ConnectionsPage({
@@ -82,20 +92,36 @@ export default async function ConnectionsPage({
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([value, count]) => ({ value, label: value, count }));
 
-  const matches = (capabilities: readonly string[], name: string): boolean =>
-    (capabilityFilter.length === 0 ||
-      capabilityFilter.some((capability) => capabilities.includes(capability))) &&
-    (q === "" || name.toLowerCase().includes(q));
+  const nameMatches = (name: string): boolean =>
+    q === "" || name.toLowerCase().includes(q);
+  const capabilityShown = (capability: string): boolean =>
+    capabilityFilter.length === 0 || capabilityFilter.includes(capability);
 
-  const available = connectable.filter((connector) =>
-    matches(
-      connector.manifest.capabilities as readonly string[],
-      connector.manifest.displayName,
-    ),
-  );
-  const planned = PLANNED.filter((entry) =>
-    matches(entry.capabilities, entry.name),
-  );
+  /**
+   * The catalog is grouped BY CAPABILITY, not by service, so a service
+   * appears once per capability it implements. The duplication is the
+   * point: someone opening this page is shopping for a capability — "who
+   * can do dns" — and a flat grid makes them read every card to find out.
+   */
+  const sections = [...capabilityCounts.keys()]
+    .filter(capabilityShown)
+    .sort((a, b) => a.localeCompare(b))
+    .map((capability) => ({
+      capability,
+      available: connectable.filter(
+        (connector) =>
+          (connector.manifest.capabilities as readonly string[]).includes(
+            capability,
+          ) && nameMatches(connector.manifest.displayName),
+      ),
+      planned: PLANNED.filter(
+        (entry) =>
+          entry.capabilities.includes(capability) && nameMatches(entry.name),
+      ),
+    }))
+    .filter(
+      (section) => section.available.length > 0 || section.planned.length > 0,
+    );
 
   const tabHref = (t: string) => `/settings/connections?tab=${t}`;
 
@@ -212,54 +238,99 @@ export default async function ConnectionsPage({
             </form>
           </Card>
 
-          <div className="catalog-grid">
-            {available.map((connector) => (
-              <div key={connector.id} className="catalog-card">
-                <div className="catalog-card-head">
-                  <ServiceMark
-                    name={connector.manifest.displayName}
-                    src={connector.manifest.catalog?.iconUrl ?? null}
-                    glyph={markGlyph(connector.manifest.catalog?.icon)}
-                  />
-                  <span className="catalog-card-name">
-                    {connector.manifest.displayName}
-                  </span>
-                </div>
-                <div className="catalog-card-caps">
-                  {connector.manifest.capabilities.map((capability) => (
-                    <CapabilityChip key={capability} id={capability} />
-                  ))}
-                </div>
-                {canManage ? (
-                  <Link href={`/settings/connections/setup?connector=${connector.id}`}>
-                    <Button style={{ width: "100%" }}>Connect</Button>
-                  </Link>
-                ) : null}
+          {sections.map((section) => (
+            <section key={section.capability} className="catalog-section">
+              <header className="catalog-section-head">
+                <span className="catalog-section-name">{section.capability}</span>
+                <span className="catalog-section-count">
+                  {section.available.length} available
+                  {section.planned.length > 0
+                    ? ` · ${section.planned.length} planned`
+                    : ""}
+                </span>
+                <StructuralRule className="catalog-section-rule" />
+              </header>
+              <div className="catalog-grid">
+                {section.available.map((connector) => (
+                  <div
+                    key={`${section.capability}:${connector.id}`}
+                    className="catalog-card"
+                  >
+                    <div className="catalog-card-head">
+                      <ServiceMark
+                        name={connector.manifest.displayName}
+                        src={connector.manifest.catalog?.iconUrl ?? null}
+                        glyph={markGlyph(connector.manifest.catalog?.icon)}
+                      />
+                      <span className="catalog-card-name">
+                        {connector.manifest.displayName}
+                      </span>
+                    </div>
+                    <div className="catalog-card-caps">
+                      {/* The section's own capability leads; the rest say
+                          what else this one connection would also serve. */}
+                      {orderedFor(
+                        section.capability,
+                        connector.manifest.capabilities as readonly string[],
+                      ).map((capability) => (
+                        <CapabilityChip
+                          key={capability}
+                          id={capability}
+                          className={
+                            capability === section.capability
+                              ? "cap--section"
+                              : "cap--other"
+                          }
+                        />
+                      ))}
+                    </div>
+                    {canManage ? (
+                      <Link
+                        href={`/settings/connections/setup?connector=${connector.id}&caps=${section.capability}`}
+                      >
+                        <Button style={{ width: "100%" }}>Connect</Button>
+                      </Link>
+                    ) : null}
+                  </div>
+                ))}
+                {section.planned.map((entry) => (
+                  <div
+                    key={`${section.capability}:${entry.name}`}
+                    className="catalog-card catalog-card--planned"
+                  >
+                    <div className="catalog-card-head">
+                      <ServiceMark name={entry.name} />
+                      <span className="catalog-card-name">{entry.name}</span>
+                    </div>
+                    <div className="catalog-card-caps">
+                      {orderedFor(section.capability, entry.capabilities).map(
+                        (capability) => (
+                          <CapabilityChip
+                            key={capability}
+                            id={capability}
+                            className={
+                              capability === section.capability
+                                ? "cap--section"
+                                : "cap--other"
+                            }
+                          />
+                        ),
+                      )}
+                    </div>
+                    <div className="catalog-card-status">
+                      <Badge tone="neutral">planned</Badge>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-            {planned.map((entry) => (
-              <div key={entry.name} className="catalog-card catalog-card--planned">
-                <div className="catalog-card-head">
-                  <ServiceMark name={entry.name} />
-                  <span className="catalog-card-name">{entry.name}</span>
-                </div>
-                <div className="catalog-card-caps">
-                  {entry.capabilities.map((capability) => (
-                    <CapabilityChip key={capability} id={capability} />
-                  ))}
-                </div>
-                <div className="catalog-card-status">
-                  <Badge tone="neutral">planned</Badge>
-                </div>
-              </div>
-            ))}
-            {available.length === 0 && planned.length === 0 ? (
-              <p className="dim">
-                Nothing matches. The grid is driven by installed connector
-                packages — see docs/architecture.md §7 for adding one.
-              </p>
-            ) : null}
-          </div>
+            </section>
+          ))}
+          {sections.length === 0 ? (
+            <p className="dim">
+              Nothing matches. The catalog is driven by installed connector
+              packages — see docs/architecture.md §7 for adding one.
+            </p>
+          ) : null}
         </div>
       )}
     </>

@@ -175,8 +175,57 @@
   color: var(--text-muted);
 }
 
-/* Connections catalog — mark, name, capability tags, button. Browsing is a
-   scan, not a read: prose about each service belongs on its setup page. */
+/* Connections catalog — grouped by capability, because that is what is
+   being shopped for. A multi-capability service appears in each of its
+   sections; the repetition is what makes the types visually distinct.
+   Cards are a scan, not a read: prose belongs on the setup page. */
+.catalog-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.catalog-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Capability ids are lowercase snake_case mono — never title-cased. */
+.catalog-section-name {
+  font: 400 15px var(--font-mono);
+  color: var(--text-heading);
+}
+
+.catalog-section-count {
+  font: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.catalog-section-rule {
+  flex: 1;
+}
+
+/* In a section, the section's own capability leads and the others recede
+   to "this connection would also serve". */
+.catalog-card-caps .cap--section {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.catalog-card-caps .cap--section .tpx-cap-id {
+  color: var(--accent);
+}
+
+.catalog-card-caps .cap--other .tpx-cap-id {
+  color: var(--text-muted);
+}
+
+
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

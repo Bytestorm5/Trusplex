@@ -40,6 +40,8 @@ export default async function ConnectionSetupPage({
   searchParams: Promise<{
     connector?: string;
     account?: string;
+    /** Comma list, set by the catalog's per-capability sections. */
+    caps?: string;
     error?: string;
     confirmDelete?: string;
   }>;
@@ -61,8 +63,16 @@ export default async function ConnectionSetupPage({
   if (kinds.length === 1 && kinds[0] === "none") notFound();
 
   const capabilities = manifest.capabilities as readonly string[];
+  // Arriving from the catalog's `dns` section preselects dns and nothing
+  // else: the section is what was being shopped for. The picker shows the
+  // selection, so nothing is decided behind the operator's back.
+  const requested = (params.caps ?? "")
+    .split(",")
+    .filter((capability) => capabilities.includes(capability));
   const selected =
-    (editing?.enabledCapabilities as string[] | undefined) ?? capabilities;
+    requested.length > 0
+      ? requested
+      : ((editing?.enabledCapabilities as string[] | undefined) ?? capabilities);
 
   // Every possible deep link, computed once. Connectors implement a handful
   // of capabilities, so the subset space is tiny — and precomputing it is

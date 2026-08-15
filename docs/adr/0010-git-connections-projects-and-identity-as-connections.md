@@ -56,4 +56,6 @@ Three additions, all of which delete app-layer vendor knowledge:
 
 The Connections browser is now a scan, not a read: mark, name, capability tags, button. Prose about a service belongs on its setup page, which is where someone is actually deciding. The capability filter is a checkbox dropdown — capabilities are not mutually exclusive, and the old single-select could not say "Git or DNS".
 
+It is also **grouped by capability rather than by service**, so Cloudflare appears under both `dns` and `domain_registration`. The duplication is deliberate: someone opening this page is shopping for a capability, and a flat grid makes them read every card to find out who serves it. Within a section the section's own capability leads and the rest recede to "this connection would also serve"; connecting from a section preselects that capability, visibly, in the picker.
+
 The setup page is two columns: a vertical column of fields on the left, the capability selection and credential guidance on the right. Fields in a row are scanned and mis-filled; fields in a column are read. The capability selection drives the vendor deep link with **no round trip** — every possible link is precomputed on the server (connectors implement a handful of capabilities, so the subset space is tiny), which is what lets ticking a box stop discarding whatever was already typed.
