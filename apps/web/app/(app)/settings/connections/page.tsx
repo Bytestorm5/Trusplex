@@ -68,8 +68,10 @@ export default async function ConnectionsPage({
     ]),
   ].sort();
 
+  // The reverse of the key rule (ADR-0009): connectors that need no key are
+  // in-house engine infrastructure, not Connections — never in the catalog.
   const available = connectors
-    .filter((c) => !c.manifest.catalog?.builtIn)
+    .filter((c) => !c.manifest.credentialKinds.includes("none"))
     .filter(
       (c) =>
         !capabilityFilter ||
@@ -154,7 +156,7 @@ export default async function ConnectionsPage({
                       <Badge tone={statusTone[account.status]}>{account.status}</Badge>
                     </td>
                     <td style={{ textAlign: "right" }}>
-                      {canManage && account.connectorId !== "trusplex-search" ? (
+                      {canManage ? (
                         <Link
                           href={`/settings/connections/setup?account=${account.id}`}
                         >
@@ -162,11 +164,7 @@ export default async function ConnectionsPage({
                             Manage
                           </Button>
                         </Link>
-                      ) : (
-                        <span className="dim" style={{ font: "var(--text-small)" }}>
-                          built-in
-                        </span>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 ))

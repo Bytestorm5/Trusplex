@@ -11,15 +11,20 @@ import { randomBytes } from "node:crypto";
 import {
   type Clock,
   type Connector,
+  type ConnectorInstance,
   type FetchLike,
   type Logger,
+  asAccountId,
+  asConnectorId,
 } from "@trusplex/kernel";
 import { ConnectorRegistry } from "@trusplex/registry";
-import { DOMAIN_SEARCH } from "@trusplex/capability-domain-search";
+import {
+  DOMAIN_SEARCH,
+  type DomainSearchCapability,
+} from "@trusplex/capability-domain-search";
 import cloudflare from "@trusplex/connector-cloudflare";
-import domainSearchService, {
-  domainSearchManifest,
-} from "@trusplex/service-domain-search";
+import domainSearchService from "@trusplex/service-domain-search";
+import { TokenBucketLimiter } from "./ratelimit.js";
 import { type StateStore } from "./store/state-store.js";
 import { JsonStore } from "./store/json-store.js";
 import { SqliteStore } from "./store/sqlite-store.js";
@@ -174,12 +179,49 @@ export async function createEngine(
     store,
     authorizer: auth,
   });
+
+  // In-house services (ADR-0009 reverse rule): anything declaring only
+  // `none` credentials needs no key, so it is NOT a Connection — no
+  // Provider Account row, nothing in the Connections UI. The engine
+  // instantiates one instance per in-house connector at boot; the factory
+  // contract and conformance suites still apply unchanged.
+  const inHouse = new Map<string, ConnectorInstance>();
+  for (const connector of registry.all()) {
+    const kinds = connector.manifest.credentialKinds;
+    if (kinds.length === 1 && kinds[0] === "none") {
+      inHouse.set(
+        connector.id,
+        connector.create({
+          accountId: asAccountId(`acct_inhouse_${connector.id}`),
+          credentials: { kind: "none" },
+          clock,
+          logger,
+          rateLimiter: new TokenBucketLimiter(),
+          fetch: fetchImpl,
+        }),
+      );
+    }
+  }
+  const searcher = (() => {
+    for (const [connectorId, instance] of inHouse) {
+      const impl = instance.capability(DOMAIN_SEARCH);
+      if (impl) {
+        return {
+          impl: impl as DomainSearchCapability,
+          connectorId: asConnectorId(connectorId),
+        };
+      }
+    }
+    return null;
+  })();
+
   const search = new SearchService({
     accounts,
     pool,
     bindings,
     audit,
     authorizer: auth,
+    searcher,
   });
   const checker = new PropagationChecker(fetchImpl, options.dohResolvers);
   const jobs = new JobRunner({ dns, checker, logger });
@@ -198,26 +240,19 @@ export async function createEngine(
   });
 
   await auth.seed();
-  const project = await bindings.ensureDefaultProject();
+  await bindings.ensureDefaultProject();
 
-  // The in-house domain_search service exists as a Provider Account from
-  // first boot — searches work before any vendor connection is added, and
-  // the registry (deliberately) cannot tell it from a vendor connector.
-  if (
-    registry.has(domainSearchManifest.id) &&
-    !accounts.list().some((a) => a.connectorId === domainSearchManifest.id)
-  ) {
-    const { account } = await accounts.add({
-      connectorId: domainSearchManifest.id,
-      label: "Trusplex search (in-house)",
-      credentials: { kind: "none" },
-    });
-    await bindings.bind({
-      projectId: project.id,
-      capability: DOMAIN_SEARCH,
-      accountId: account.id,
-      isDefault: true,
-    });
+  // Migration: earlier slices provisioned in-house services as Provider
+  // Accounts. The reverse rule retired that — clean up any stale rows so
+  // the Connections list holds only real, key-backed Connections.
+  for (const account of accounts.list()) {
+    if (inHouse.has(account.connectorId)) {
+      await bindings.unbindAccountEverywhere(account.id);
+      await accounts.remove(account.id);
+      logger.info("retired legacy in-house provider account", {
+        connectorId: account.connectorId,
+      });
+    }
   }
 
   return engine;

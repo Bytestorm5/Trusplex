@@ -116,6 +116,14 @@ export class BindingService {
     );
   }
 
+  /** Removes every binding of an account across all projects/capabilities. */
+  async unbindAccountEverywhere(accountId: AccountId): Promise<void> {
+    await this.store.update<CapabilityBinding & { id: string }>(
+      BINDINGS,
+      (rows) => ({ rows: rows.filter((row) => row.accountId !== accountId) }),
+    );
+  }
+
   async unbind(input: {
     projectId: ProjectId;
     capability: Capability;

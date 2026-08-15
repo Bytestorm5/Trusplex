@@ -77,6 +77,11 @@ export class AccountService {
     enabledCapabilities?: Capability[];
   }): Promise<AddAccountResult> {
     const connector = this.pool.connector(input.connectorId);
+    if (connector.manifest.credentialKinds.includes("none")) {
+      throw new ValidationError(
+        `${input.connectorId} is an in-house service — provisioned automatically, never a Connection (ADR-0009)`,
+      );
+    }
     if (!connector.manifest.credentialKinds.includes(input.credentials.kind)) {
       throw new ValidationError(
         `${input.connectorId} does not accept ${input.credentials.kind} credentials`,

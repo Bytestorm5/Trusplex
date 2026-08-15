@@ -22,7 +22,7 @@ Search is **mostly in-house functionality**: we generate candidates locally, ask
 |---|---|
 | Signal contracts (schemas, verbs, conformance) | `packages/capabilities/domain-search` |
 | Trademark screening contract (awaiting first registry connector) | `packages/capabilities/trademark-search` |
-| In-house implementation (RDAP, DoH) | `packages/services/domain-search` |
+| In-house implementation (RDAP, DoH) — engine infrastructure, not a Connection | `packages/services/domain-search` |
 | Registrar availability contract | `packages/capabilities/domain-registration` |
 | Orchestration + verdict merge + registration | `packages/engine/src/search.ts` |
 | UI | `apps/web/app/(app)/search` · MCP tools `search_domains`, `register_domain` |

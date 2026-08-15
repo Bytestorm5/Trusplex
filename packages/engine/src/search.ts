@@ -12,6 +12,7 @@
 import {
   type AccountId,
   type Capability,
+  type ConnectorId,
   NotFoundError,
   type ProjectId,
   type Resource,
@@ -80,6 +81,15 @@ export class SearchService {
   private readonly bindings: BindingService;
   private readonly audit: AuditLog;
   private readonly authorizer: Authorizer;
+  /**
+   * The in-house domain_search implementation — engine infrastructure, not
+   * a Connection (ADR-0009 reverse rule: it needs no key, so it never
+   * appears as a Provider Account). Instantiated by createEngine.
+   */
+  private readonly searcher: {
+    impl: DomainSearchCapability;
+    connectorId: ConnectorId;
+  } | null;
 
   constructor(options: {
     accounts: AccountService;
@@ -87,12 +97,14 @@ export class SearchService {
     bindings: BindingService;
     audit: AuditLog;
     authorizer: Authorizer;
+    searcher: { impl: DomainSearchCapability; connectorId: ConnectorId } | null;
   }) {
     this.accounts = options.accounts;
     this.pool = options.pool;
     this.bindings = options.bindings;
     this.audit = options.audit;
     this.authorizer = options.authorizer;
+    this.searcher = options.searcher;
   }
 
   async search(
@@ -106,11 +118,9 @@ export class SearchService {
       `trusplex.project:${projectId}`,
     );
 
-    const searcher = this.searchCapability(projectId);
+    const searcher = this.searcher;
     if (!searcher) {
-      throw new NotFoundError(
-        "No domain_search account is bound to this project",
-      );
+      throw new NotFoundError("No domain_search implementation is registered");
     }
 
     const registrars = await this.registrarCapabilities(projectId);
@@ -137,8 +147,8 @@ export class SearchService {
     await this.audit.append({
       actor: actorOf(auth),
       action: "domains.search",
-      accountId: searcher.account.id,
-      connectorId: searcher.account.connectorId,
+      accountId: null, // in-house — no Provider Account exists
+      connectorId: searcher.connectorId,
       capability: DOMAIN_SEARCH as Capability,
       urn: null,
       diff: null,
@@ -269,23 +279,6 @@ export class SearchService {
       account,
       impl: this.capabilityOf<TrademarkSearchCapability>(account, TRADEMARK_SEARCH),
     };
-  }
-
-  private searchCapability(projectId: ProjectId): {
-    account: ProviderAccountRow;
-    impl: DomainSearchCapability;
-  } | null {
-    const bound = new Set(
-      this.bindings
-        .bindingsFor(projectId)
-        .filter((b) => b.capability === DOMAIN_SEARCH)
-        .map((b) => b.accountId),
-    );
-    const account = this.accounts
-      .list()
-      .find((row) => bound.has(row.id) && row.status === "active");
-    if (!account) return null;
-    return { account, impl: this.capabilityOf<DomainSearchCapability>(account, DOMAIN_SEARCH) };
   }
 
   private async registrarCapabilities(projectId: ProjectId) {

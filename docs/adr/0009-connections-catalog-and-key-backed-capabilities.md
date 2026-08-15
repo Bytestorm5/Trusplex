@@ -8,6 +8,10 @@
 
 Resolution: `trademark_search` is now a capability in its own right (`packages/capabilities/trademark-search`, with schemas, verbs, declaration features, and a conformance suite waiting for the first registry connector). The `domain_search` capability lost its trademark verb; the search report carries `trademark: null` plus the missing-capability hint when no Connection is bound, and the UI says "no connection" with a link into the catalog filtered to `trademark_search` — plus keyless manual-review links, which genuinely need no Connection. Fabricated verdicts are gone by construction.
 
+## The reverse rule
+
+The principle cuts both ways: **needs no key → not a Connection.** In-house services (`credentialKinds: ["none"]`) are engine infrastructure — createEngine instantiates one instance per in-house connector at boot, no Provider Account row exists, nothing appears in the Connections UI, and `accounts.add` refuses them outright. The connector factory contract, lint rules, and conformance suites still apply unchanged (spec §3's extraction claim is about code shape, not about the account model); what died is only the clutter of a "connection" nobody can configure. Deployments that predate this rule have their stale in-house rows retired automatically on boot.
+
 ## The Connections surface
 
 Managing existing connections and establishing new ones are different tasks, so they are different tabs:

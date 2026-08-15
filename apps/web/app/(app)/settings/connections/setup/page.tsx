@@ -56,6 +56,8 @@ export default async function ConnectionSetupPage({
   if (!connectorId || !eng.registry.has(asConnectorId(connectorId))) notFound();
   const connector = eng.registry.get(asConnectorId(connectorId));
   const manifest = connector.manifest;
+  // In-house services are engine infrastructure, not Connections (ADR-0009).
+  if (manifest.credentialKinds.includes("none")) notFound();
 
   // Selected capabilities: the GET refine form wins (repeated ?cap=, with a
   // marker so unticking everything sticks), then an explicit ?caps= list,
