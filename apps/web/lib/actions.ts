@@ -22,6 +22,7 @@ import { type RoleId } from "@trusplex/engine";
 import { engine } from "./engine";
 import { SESSION_COOKIE, requireUser } from "./session";
 import { errorMessage } from "./format";
+import { EMAIL_WIZARD_FIELDS, emailWizardInputFrom } from "./email-wizard";
 
 const str = (data: FormData, key: string): string =>
   String(data.get(key) ?? "").trim();
@@ -130,6 +131,36 @@ export async function dnsEditAction(data: FormData): Promise<void> {
   }
   revalidatePath("/dns/records");
   redirect(back);
+}
+
+/**
+ * Apply the email wizard. The engine recomputes the plan from the live
+ * zone before writing, so a preview that went stale cannot decide writes;
+ * every record change goes through dns.requestEdit (audit + propagation).
+ */
+export async function emailWizardApplyAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const project = eng.defaultProject();
+  const zoneUrn = str(data, "zoneUrn");
+  const params = new URLSearchParams({ zone: zoneUrn });
+  for (const field of EMAIL_WIZARD_FIELDS) {
+    const value = str(data, field);
+    if (value !== "") params.set(field, value);
+  }
+  try {
+    const input = emailWizardInputFrom(zoneUrn, (key) => str(data, key));
+    const result = await eng.wizards.applyEmailSetup(auth, project.id, input);
+    const written = result.applied.filter((entry) => entry.change !== null).length;
+    params.set("done", String(written));
+  } catch (error) {
+    if (isRedirect(error)) throw error;
+    params.set("error", errorMessage(error));
+    redirect(`/dns/email?${params.toString()}`);
+  }
+  revalidatePath("/dns/email");
+  revalidatePath("/dns/records");
+  redirect(`/dns/email?${params.toString()}`);
 }
 
 // ── domains ──────────────────────────────────────────────────────────

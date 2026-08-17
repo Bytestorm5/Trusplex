@@ -88,7 +88,9 @@ export default async function MonitoringPage({
             {report.dependencies.length} dependenc
             {report.dependencies.length === 1 ? "y" : "ies"} ·{" "}
             {report.watched.length} watched service
-            {report.watched.length === 1 ? "" : "s"}
+            {report.watched.length === 1 ? "" : "s"} ·{" "}
+            {report.certificates.length} certificate
+            {report.certificates.length === 1 ? "" : "s"}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -272,6 +274,80 @@ export default async function MonitoringPage({
           </table>
         </Card>
 
+        <Card title="TLS certificates." flush>
+          <table className="tpx-table monitor-table">
+            <thead>
+              <tr>
+                <th style={{ width: "22%" }}>Hostname</th>
+                <th style={{ width: "30%" }}>Certificate</th>
+                <th style={{ width: "13%" }}>Expires</th>
+                <th style={{ width: "13%" }}>Issuer</th>
+                <th style={{ width: "8%" }}>Checked</th>
+                <th style={{ width: "14%" }}>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.certificates.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="dim">
+                    Nothing derives yet. Certificates are watched for every
+                    hostname this project&apos;s DNS points somewhere, as soon
+                    as a <Link href="/settings/connections">connection</Link>{" "}
+                    serves <span className="mono">dns</span> — no setup, no
+                    key.
+                  </td>
+                </tr>
+              ) : (
+                report.certificates.map((view) => (
+                  <tr
+                    key={view.host.id}
+                    className={view.status.level === "down" ? "attn" : ""}
+                  >
+                    <td>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                        <span className="mono" style={{ color: "var(--text-heading)" }}>
+                          {view.host.hostname}
+                        </span>
+                        <span className="mono dim">{view.host.zoneName}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <StatusDot
+                        status={DOT[view.status.level] ?? "idle"}
+                        label={view.status.level}
+                      />
+                      {view.status.summary ? (
+                        <div className="dim" style={{ font: "var(--text-small)", marginTop: 2 }}>
+                          {view.status.summary}
+                        </div>
+                      ) : null}
+                      <StatusHistory points={view.history} />
+                    </td>
+                    <td>
+                      <ExpiryCell
+                        notAfter={view.host.certificate?.notAfter ?? null}
+                        daysRemaining={view.daysRemaining}
+                      />
+                    </td>
+                    <td className="dim">{view.host.certificate?.issuer ?? "—"}</td>
+                    <td className="dim">
+                      {view.host.checkedAt ? timeAgo(view.host.checkedAt) : "—"}
+                    </td>
+                    <td>
+                      <NoteCell
+                        projectId={project.id}
+                        target={`tls:${view.host.id}`}
+                        note={view.note}
+                        canWrite={canWrite}
+                      />
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </Card>
+
         {canWrite ? (
           <Card title="Watch a service.">
             <form method="get" className="row">
@@ -377,6 +453,31 @@ function CapabilityStatuses({
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The validity window as an operator reads it: the date, then the countdown. */
+function ExpiryCell({
+  notAfter,
+  daysRemaining,
+}: {
+  notAfter: string | null;
+  daysRemaining: number | null;
+}) {
+  if (!notAfter || daysRemaining === null) {
+    return <span className="dim">—</span>;
+  }
+  const tone =
+    daysRemaining < 0 ? "danger" : daysRemaining <= 30 ? "warn" : "neutral";
+  const label =
+    daysRemaining < 0
+      ? `${Math.abs(daysRemaining)}d overdue`
+      : `${daysRemaining}d left`;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span className="mono">{notAfter.slice(0, 10)}</span>
+      <Badge tone={tone}>{label}</Badge>
     </div>
   );
 }

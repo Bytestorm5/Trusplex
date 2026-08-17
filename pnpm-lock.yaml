@@ -267,6 +267,31 @@ importers:
         specifier: ^4.1.10
         version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
 
+  packages/capabilities/tls-certificate:
+    dependencies:
+      '@trusplex/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@trusplex/tsconfig':
+        specifier: workspace:*
+        version: link:../../../tooling/tsconfig
+      '@trusplex/vitest-config':
+        specifier: workspace:*
+        version: link:../../../tooling/vitest-config
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
+
   packages/capabilities/trademark-search:
     dependencies:
       '@trusplex/kernel':
@@ -424,6 +449,9 @@ importers:
       '@trusplex/capability-service-status':
         specifier: workspace:*
         version: link:../capabilities/service-status
+      '@trusplex/capability-tls-certificate':
+        specifier: workspace:*
+        version: link:../capabilities/tls-certificate
       '@trusplex/capability-trademark-search':
         specifier: workspace:*
         version: link:../capabilities/trademark-search
@@ -451,6 +479,9 @@ importers:
       '@trusplex/service-status-watch':
         specifier: workspace:*
         version: link:../services/status-watch
+      '@trusplex/service-tls-watch':
+        specifier: workspace:*
+        version: link:../services/tls-watch
       jose:
         specifier: ^6.2.8
         version: 6.2.8
@@ -550,6 +581,31 @@ importers:
       '@trusplex/capability-service-status':
         specifier: workspace:*
         version: link:../../capabilities/service-status
+      '@trusplex/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+    devDependencies:
+      '@trusplex/tsconfig':
+        specifier: workspace:*
+        version: link:../../../tooling/tsconfig
+      '@trusplex/vitest-config':
+        specifier: workspace:*
+        version: link:../../../tooling/vitest-config
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
+
+  packages/services/tls-watch:
+    dependencies:
+      '@trusplex/capability-tls-certificate':
+        specifier: workspace:*
+        version: link:../../capabilities/tls-certificate
       '@trusplex/kernel':
         specifier: workspace:*
         version: link:../../kernel

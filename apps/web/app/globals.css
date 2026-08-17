@@ -119,6 +119,15 @@
   gap: var(--space-4);
 }
 
+/* One bordered section per wizard concern (SPF / DKIM / DMARC). */
+.wizard-section {
+  border: 1px solid var(--border-1);
+  border-radius: var(--radius-2);
+  padding: var(--space-4);
+  margin: 0;
+  min-inline-size: 0;
+}
+
 .banner {
   border-radius: var(--radius-2);
   padding: 10px 14px;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, Card } from "@trusplex/ui";
+import { Badge, Button, Card } from "@trusplex/ui";
 import { engine } from "@/lib/engine";
 import { requireUser } from "@/lib/session";
 
@@ -10,6 +10,7 @@ export default async function DnsZonesPage() {
   const eng = await engine();
   const project = eng.defaultProject();
   const zones = await eng.dns.listZones(auth, project.id);
+  const wizards = await eng.wizards.list(auth, project.id);
 
   return (
     <>
@@ -21,6 +22,13 @@ export default async function DnsZonesPage() {
             same apex — the account label says which is which.
           </p>
         </div>
+        {wizards.some((wizard) => wizard.available) ? (
+          <Link href="/dns/email">
+            <Button variant="secondary" size="sm">
+              Email setup
+            </Button>
+          </Link>
+        ) : null}
       </div>
       <Card title={`Zones (${zones.length}).`} flush>
         <table className="tpx-table">

@@ -26,6 +26,8 @@ export interface TickResult {
   pending: number;
   /** Monitoring subjects (dependencies + watched services) sampled by this run. */
   statusChecks: number;
+  /** TLS hostnames whose certificates were re-checked by this run. */
+  tlsChecks: number;
 }
 
 export class JobRunner {
@@ -84,10 +86,16 @@ export class JobRunner {
     // Status sampling is interval-guarded per subject inside the service,
     // so a fast heartbeat re-asks nobody (at-least-once, never a stampede).
     let statusChecks = 0;
+    let tlsChecks = 0;
     try {
-      statusChecks = await this.monitoring.sample(now);
-      if (statusChecks > 0) {
-        this.logger.info("monitoring sample", { subjects: statusChecks });
+      const sampled = await this.monitoring.sample(now);
+      statusChecks = sampled.statusChecks;
+      tlsChecks = sampled.tlsChecks;
+      if (statusChecks + tlsChecks > 0) {
+        this.logger.info("monitoring sample", {
+          subjects: statusChecks,
+          certificates: tlsChecks,
+        });
       }
     } catch (error) {
       this.logger.warn("monitoring sample failed", { error: String(error) });
@@ -97,6 +105,7 @@ export class JobRunner {
       checked: due.length,
       pending: this.dns.changes({ pendingOnly: true }).length,
       statusChecks,
+      tlsChecks,
     };
   }
 }

@@ -28,6 +28,18 @@ export {
 } from "./git.js";
 export type { AuditEventRow } from "./audit.js";
 export type { DnsEdit, DnsChangeRow, ZoneWithAccount } from "./dns.js";
+export {
+  DNS_WIZARDS,
+  EMAIL_SETUP,
+  type DnsWizardInfo,
+  type EmailSetupInput,
+  type EmailSetupPlan,
+  type EmailSetupStep,
+  type EmailSetupApplied,
+  type EmailSetupResult,
+  type SpfSender,
+  type SpfQualifier,
+} from "./wizards.js";
 export type {
   MonitoringReport,
   ProjectDependency,
@@ -41,6 +53,9 @@ export type {
   StatusSource,
   StatusSnapshotRow,
   MonitoringNoteRow,
+  TlsHostRow,
+  TlsHostCertificate,
+  TlsCertificateView,
 } from "./monitoring.js";
 export type {
   SearchReport,

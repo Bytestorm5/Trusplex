@@ -26,6 +26,10 @@ import {
   SERVICE_STATUS,
   type ServiceStatusCapability,
 } from "@trusplex/capability-service-status";
+import {
+  TLS_CERTIFICATE,
+  type TlsCertificateCapability,
+} from "@trusplex/capability-tls-certificate";
 import { IDENTITY_PROVIDER } from "@trusplex/capability-identity-provider";
 import cloudflare from "@trusplex/connector-cloudflare";
 import github from "@trusplex/connector-github";
@@ -33,6 +37,7 @@ import gitRemote from "@trusplex/connector-git-remote";
 import identityProviderConnectors from "@trusplex/connector-oidc";
 import domainSearchService from "@trusplex/service-domain-search";
 import statusWatchService from "@trusplex/service-status-watch";
+import tlsWatchService from "@trusplex/service-tls-watch";
 import { TokenBucketLimiter } from "./ratelimit.js";
 import { type StateStore } from "./store/state-store.js";
 import { JsonStore } from "./store/json-store.js";
@@ -45,8 +50,13 @@ import { AccountService } from "./accounts.js";
 import { BindingService, type ProjectRow } from "./bindings.js";
 import { AuditLog } from "./audit.js";
 import { DnsService } from "./dns.js";
+import { WizardService } from "./wizards.js";
 import { GitService } from "./git.js";
-import { MonitoringService, type InHouseWatcher } from "./monitoring.js";
+import {
+  MonitoringService,
+  type InHouseWatcher,
+  type InHouseCertificateWatcher,
+} from "./monitoring.js";
 import { SearchService } from "./search.js";
 import { PropagationChecker } from "./propagation.js";
 import { JobRunner } from "./jobs.js";
@@ -115,6 +125,7 @@ export class TrusplexEngine {
   readonly bindings: BindingService;
   readonly audit: AuditLog;
   readonly dns: DnsService;
+  readonly wizards: WizardService;
   readonly git: GitService;
   readonly search: SearchService;
   readonly monitoring: MonitoringService;
@@ -129,6 +140,7 @@ export class TrusplexEngine {
     bindings: BindingService;
     audit: AuditLog;
     dns: DnsService;
+    wizards: WizardService;
     git: GitService;
     search: SearchService;
     monitoring: MonitoringService;
@@ -142,6 +154,7 @@ export class TrusplexEngine {
     this.bindings = options.bindings;
     this.audit = options.audit;
     this.dns = options.dns;
+    this.wizards = options.wizards;
     this.git = options.git;
     this.search = options.search;
     this.monitoring = options.monitoring;
@@ -187,6 +200,7 @@ export async function createEngine(
     ...identityProviderConnectors,
     domainSearchService,
     statusWatchService,
+    tlsWatchService,
   ]) {
     registry.register(connector);
   }
@@ -212,6 +226,16 @@ export async function createEngine(
     bindings,
     audit,
     store,
+    authorizer: auth,
+  });
+
+  // Wizards plan against the zone and write only through dns.requestEdit —
+  // they add recipes, never a second write path.
+  const wizards = new WizardService({
+    dns,
+    accounts,
+    bindings,
+    audit,
     authorizer: auth,
   });
 
@@ -266,6 +290,22 @@ export async function createEngine(
     }
   }
 
+  // Same collection for in-house tls_certificate sources: the handshake
+  // watcher is keyless (ADR-0009 reverse rule), so certificate expiry
+  // monitoring is available the moment a project has dns bound (ADR-0012).
+  const certificateWatchers: InHouseCertificateWatcher[] = [];
+  for (const [connectorId, instance] of inHouse) {
+    const impl = instance.capability(TLS_CERTIFICATE);
+    if (impl) {
+      certificateWatchers.push({
+        connectorId: asConnectorId(connectorId),
+        displayName: registry.get(asConnectorId(connectorId)).manifest.displayName,
+        instance,
+        impl: impl as TlsCertificateCapability,
+      });
+    }
+  }
+
   const search = new SearchService({
     accounts,
     pool,
@@ -282,6 +322,7 @@ export async function createEngine(
     store,
     authorizer: auth,
     watchers,
+    certificateWatchers,
   });
   const checker = new PropagationChecker(fetchImpl, options.dohResolvers);
   const jobs = new JobRunner({ dns, checker, monitoring, logger });
@@ -291,6 +332,7 @@ export async function createEngine(
     bindings,
     audit,
     dns,
+    wizards,
     git,
     search,
     monitoring,

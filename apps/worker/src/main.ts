@@ -42,6 +42,11 @@ async function main(): Promise<void> {
             `[worker] sampled ${result.statusChecks} monitoring subject(s)`,
           );
         }
+        if (result.tlsChecks > 0) {
+          console.info(
+            `[worker] checked ${result.tlsChecks} TLS certificate(s)`,
+          );
+        }
       })
       .catch((error) => console.error("[worker] tick failed", error));
   }, TICK_INTERVAL_MS);

@@ -28,6 +28,12 @@ A change starts `propagating` with an expected state (`name`/`type`/`content`, o
 
 Who calls `tick()` is a deployment choice, not an architecture one (ADR-0008): hosted, any cron hitting `GET /api/heartbeat` (idempotent, token-protected); locally, the optional worker process or a manual curl. Nothing depends on a resident process.
 
+## Wizards — recipes over the write path
+
+Common multi-record jobs ship as wizards (`engine.wizards`, ADR-0012), available wherever `dns` is bound. A wizard **plans** first — which records it would create or update, proposed content beside what the zone answers today, so the preview is the diff — and **applies** by recomputing that plan from the live zone and funnelling every write through `requestEdit`: per-record authorization, audit, and propagation tracking, plus one wizard-level audit event. Planning needs `trusplex.dns.read`; applying needs `trusplex.dns.write`.
+
+The first wizard is **email setup** (`/dns/email`, MCP `plan_email_setup` / `apply_email_setup`): SPF (provider presets plus free-form mechanisms, qualifier chosen explicitly), DKIM (the provider's selector and value, published verbatim), and DMARC (policy, aggregate reporting, percentage) — with a validator that knows `p=none` isn't finished: it warns on multiple SPF records, `p=none` without `rua`, enforcement policies with neither SPF nor DKIM to align against, and a zone with no MX.
+
 ## Extensions
 
 Cloudflare's `proxied` flag rides as the declared extension `ext.cloudflare.proxied` (boolean, proprietary) — writable through `input.ext`, rendered as a badge, and reserved as the forcing function for the `edge_proxy` linked-write mechanism in a later slice (spec §7.2). Undeclared extension keys are rejected with `ValidationError`.

@@ -16,6 +16,12 @@
  *   any service_status source — the in-house keyless watcher (public status
  *   pages, Downdetector) or a bound Connection.
  *
+ * - TLS CERTIFICATES are derived like dependencies, from DNS: when a
+ *   project has dns bound, every hostname its zones point somewhere
+ *   (A/AAAA/CNAME/ALIAS/HTTPS records) is expected to serve TLS, and the
+ *   in-house handshake watcher reports what certificate it actually
+ *   serves — expiry first, chain trust beside it (ADR-0012).
+ *
  * Sampling rides `engine.jobs.tick()` (ADR-0008): at-least-once, interval-
  * guarded per subject, and a duplicate run merely re-confirms the current
  * level. Level changes append to per-subject history; steady state only
@@ -38,6 +44,11 @@ import {
   SERVICE_STATUS,
   type ServiceStatusCapability,
 } from "@trusplex/capability-service-status";
+import { DNS, type DnsCapability } from "@trusplex/capability-dns";
+import {
+  type TlsCertificateCapability,
+  type TlsCertificateCore,
+} from "@trusplex/capability-tls-certificate";
 import type { ProjectId } from "@trusplex/kernel";
 import type { AccountService, ProviderAccountRow } from "./accounts.js";
 import type { InstancePool, AccountRuntimeInfo } from "./instances.js";
@@ -50,9 +61,21 @@ import { type AuthContext, type Authorizer, actorOf } from "./types.js";
 const SNAPSHOTS = "status_snapshots";
 const MONITORS = "watched_services";
 const NOTES = "monitoring_notes";
+const TLS_HOSTS = "tls_hosts";
+const TLS_DISCOVERY = "tls_discovery";
 
 /** How often a subject is re-asked by the background sampler. */
 const SAMPLE_INTERVAL_MS = 5 * 60 * 1000;
+/** Certificates change rarely; a hostname is re-dialled at most this often. */
+const TLS_SAMPLE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** Hostname discovery re-reads zones (vendor API calls) on the same cadence. */
+const TLS_DISCOVERY_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** Days-to-expiry at which a certificate stops being `operational`. */
+const TLS_EXPIRY_WARN_DAYS = 30;
+/** Auto-discovered hostnames tracked per project — apex and short names first. */
+const TLS_HOST_LIMIT = 50;
+/** Record types that put a hostname behind an address, and so plausibly TLS. */
+const TLS_DNS_TYPES = new Set<string>(["A", "AAAA", "CNAME", "ALIAS", "HTTPS"]);
 /** Level transitions kept per subject. */
 const HISTORY_LIMIT = 50;
 const NOTE_MAX = 2000;
@@ -144,9 +167,47 @@ export interface WatchedServiceView {
   history: HistoryPoint[];
 }
 
+/** A hostname the project's DNS points somewhere, tracked for its certificate. */
+export interface TlsHostRow {
+  id: string;
+  projectId: ProjectId;
+  hostname: string;
+  /** Zone apex the hostname was discovered under. */
+  zoneName: string;
+  /** The dns-bound account whose zone named the hostname. */
+  accountId: AccountId;
+  firstSeenAt: string;
+  /** Last discovery pass that still saw the hostname in DNS. */
+  lastSeenAt: string;
+  /** Latest observation; null until the first successful handshake. */
+  certificate: TlsHostCertificate | null;
+  /** Last time a check was attempted (success or not). */
+  checkedAt: string | null;
+}
+
+export interface TlsHostCertificate {
+  subject: string | null;
+  issuer: string | null;
+  notBefore: string;
+  notAfter: string;
+  chainTrusted: boolean | null;
+  trustError: string | null;
+}
+
+export interface TlsCertificateView {
+  host: TlsHostRow;
+  status: EffectiveStatus;
+  /** Whole days until `notAfter`; negative = expired, null = never observed. */
+  daysRemaining: number | null;
+  note: string | null;
+  history: HistoryPoint[];
+}
+
 export interface MonitoringReport {
   dependencies: ProjectDependency[];
   watched: WatchedServiceView[];
+  /** Empty when the project has no dns binding — there is nothing to derive from. */
+  certificates: TlsCertificateView[];
 }
 
 export interface WatchCandidate {
@@ -171,6 +232,14 @@ export interface InHouseWatcher {
   impl: ServiceStatusCapability;
 }
 
+/** An in-house tls_certificate source, instantiated by createEngine. */
+export interface InHouseCertificateWatcher {
+  connectorId: ConnectorId;
+  displayName: string;
+  instance: ConnectorInstance;
+  impl: TlsCertificateCapability;
+}
+
 export class MonitoringService {
   private readonly accounts: AccountService;
   private readonly pool: InstancePool;
@@ -179,6 +248,7 @@ export class MonitoringService {
   private readonly store: StateStore;
   private readonly authorizer: Authorizer;
   private readonly watchers: InHouseWatcher[];
+  private readonly certificateWatchers: InHouseCertificateWatcher[];
 
   constructor(options: {
     accounts: AccountService;
@@ -188,6 +258,7 @@ export class MonitoringService {
     store: StateStore;
     authorizer: Authorizer;
     watchers: InHouseWatcher[];
+    certificateWatchers: InHouseCertificateWatcher[];
   }) {
     this.accounts = options.accounts;
     this.pool = options.pool;
@@ -196,6 +267,7 @@ export class MonitoringService {
     this.store = options.store;
     this.authorizer = options.authorizer;
     this.watchers = options.watchers;
+    this.certificateWatchers = options.certificateWatchers;
   }
 
   // ── read ───────────────────────────────────────────────────────────
@@ -278,7 +350,25 @@ export class MonitoringService {
       };
     });
 
-    return { dependencies, watched };
+    const now = new Date();
+    const certificates = this.tlsHostsFor(projectId).map((host) => {
+      const snapshot = latestFor(snapshots, `tls:${host.id}`);
+      return {
+        host,
+        status: {
+          level: snapshot?.level ?? "unknown",
+          summary: snapshot?.summary ?? null,
+          url: snapshot?.url ?? null,
+          source: snapshot?.source ?? "none",
+          checkedAt: snapshot?.checkedAt ?? null,
+        },
+        daysRemaining: daysUntil(host.certificate?.notAfter ?? null, now),
+        note: noteOf(`tls:${host.id}`),
+        history: historyFor(snapshots, `tls:${host.id}`),
+      };
+    });
+
+    return { dependencies, watched, certificates };
   }
 
   /**
@@ -521,8 +611,10 @@ export class MonitoringService {
       `trusplex.project:${projectId}`,
     );
     this.bindings.getProject(projectId);
-    const checked = await this.sampleProject(projectId, new Date(), true);
-    return { checked };
+    const now = new Date();
+    const checked = await this.sampleProject(projectId, now, true);
+    const certificates = await this.sampleTls(projectId, now, true);
+    return { checked: checked + certificates };
   }
 
   // ── sampling (driven by jobs.tick, ADR-0008) ───────────────────────
@@ -532,12 +624,16 @@ export class MonitoringService {
    * Interval-guarded per subject, so a hammering heartbeat re-asks nobody;
    * a duplicate cross-process run re-confirms a fresh snapshot and moves on.
    */
-  async sample(now: Date): Promise<number> {
-    let checked = 0;
+  async sample(
+    now: Date,
+  ): Promise<{ statusChecks: number; tlsChecks: number }> {
+    let statusChecks = 0;
+    let tlsChecks = 0;
     for (const project of this.bindings.listProjects()) {
-      checked += await this.sampleProject(project.id, now, false);
+      statusChecks += await this.sampleProject(project.id, now, false);
+      tlsChecks += await this.sampleTls(project.id, now, false);
     }
-    return checked;
+    return { statusChecks, tlsChecks };
   }
 
   private async sampleProject(
@@ -686,6 +782,216 @@ export class MonitoringService {
     }
   }
 
+  // ── TLS certificates, derived from DNS (ADR-0012) ──────────────────
+
+  /**
+   * One TLS pass for a project: refresh the derived hostname list when the
+   * discovery interval is up, then re-dial every due hostname. A project
+   * without a dns binding derives nothing; without an in-house handshake
+   * watcher there is no source, and silence is never dressed up as a
+   * verdict.
+   */
+  private async sampleTls(
+    projectId: ProjectId,
+    now: Date,
+    force: boolean,
+  ): Promise<number> {
+    if (this.certificateWatchers.length === 0) return 0;
+    await this.discoverTlsHosts(projectId, now, force);
+    let checked = 0;
+    for (const host of this.tlsHostsFor(projectId)) {
+      const due =
+        force ||
+        !host.checkedAt ||
+        now.getTime() - new Date(host.checkedAt).getTime() >=
+          TLS_SAMPLE_INTERVAL_MS;
+      if (!due) continue;
+      await this.sampleTlsHost(host, now);
+      checked += 1;
+    }
+    return checked;
+  }
+
+  /**
+   * Re-derive the project's hostnames from its dns-bound zones: every
+   * non-wildcard name an A/AAAA/CNAME/ALIAS/HTTPS record points somewhere.
+   * A hostname that leaves DNS leaves the list (and takes its history with
+   * it) — derived state follows its source. An account that cannot be read
+   * keeps its previously discovered hostnames: unreachable is not gone.
+   */
+  private async discoverTlsHosts(
+    projectId: ProjectId,
+    now: Date,
+    force: boolean,
+  ): Promise<void> {
+    const marker = this.store
+      .read<{ id: string; projectId: ProjectId; checkedAt: string }>(TLS_DISCOVERY)
+      .find((row) => row.projectId === projectId);
+    if (
+      !force &&
+      marker &&
+      now.getTime() - new Date(marker.checkedAt).getTime() <
+        TLS_DISCOVERY_INTERVAL_MS
+    ) {
+      return;
+    }
+
+    const found = new Map<string, { zoneName: string; accountId: AccountId }>();
+    const readable = new Set<AccountId>();
+    for (const account of this.tlsDnsAccounts(projectId)) {
+      try {
+        const dns = this.pool.capabilityFor<DnsCapability>(
+          this.runtimeInfo(account),
+          DNS,
+        );
+        for (const zone of await dns.listZones()) {
+          for (const record of await dns.listRecords(zone.urn)) {
+            if (!TLS_DNS_TYPES.has(record.core.type)) continue;
+            const hostname = record.core.name.toLowerCase();
+            if (hostname.startsWith("*.")) continue; // a wildcard cannot be dialled
+            if (!found.has(hostname)) {
+              found.set(hostname, {
+                zoneName: zone.core.name,
+                accountId: account.id,
+              });
+            }
+          }
+        }
+        readable.add(account.id);
+      } catch {
+        // an unreachable account is not evidence its hostnames are gone
+      }
+    }
+
+    // Apex and short names first, then the cap — a 300-record zone should
+    // not drown the certificate list in machine-generated subdomains.
+    const kept = new Map(
+      [...found.entries()]
+        .sort((a, b) => {
+          const apexA = a[0] === a[1].zoneName ? 0 : 1;
+          const apexB = b[0] === b[1].zoneName ? 0 : 1;
+          return (
+            apexA - apexB || a[0].length - b[0].length || a[0].localeCompare(b[0])
+          );
+        })
+        .slice(0, TLS_HOST_LIMIT),
+    );
+
+    const at = now.toISOString();
+    const removed = await this.store.update<TlsHostRow, string[]>(
+      TLS_HOSTS,
+      (rows) => {
+        const next: TlsHostRow[] = rows.filter(
+          (row) => row.projectId !== projectId,
+        );
+        const removedIds: string[] = [];
+        for (const row of rows) {
+          if (row.projectId !== projectId) continue;
+          const hit = kept.get(row.hostname);
+          if (hit) {
+            next.push({
+              ...row,
+              zoneName: hit.zoneName,
+              accountId: hit.accountId,
+              lastSeenAt: at,
+            });
+            kept.delete(row.hostname);
+          } else if (!readable.has(row.accountId)) {
+            next.push(row);
+          } else {
+            removedIds.push(row.id);
+          }
+        }
+        for (const [hostname, info] of kept) {
+          next.push({
+            id: `tlsh_${ulid()}`,
+            projectId,
+            hostname,
+            zoneName: info.zoneName,
+            accountId: info.accountId,
+            firstSeenAt: at,
+            lastSeenAt: at,
+            certificate: null,
+            checkedAt: null,
+          });
+        }
+        return { rows: next, result: removedIds };
+      },
+    );
+    if (removed.length > 0) {
+      const gone = new Set(removed.map((id) => `tls:${id}`));
+      await this.store.update<StatusSnapshotRow>(SNAPSHOTS, (rows) => ({
+        rows: rows.filter((row) => !gone.has(row.subject)),
+      }));
+      await this.store.update<MonitoringNoteRow>(NOTES, (rows) => ({
+        rows: rows.filter(
+          (row) => !(row.projectId === projectId && gone.has(row.target)),
+        ),
+      }));
+    }
+
+    await this.store.update<{
+      id: string;
+      projectId: ProjectId;
+      checkedAt: string;
+    }>(TLS_DISCOVERY, (rows) => ({
+      rows: [
+        ...rows.filter((row) => row.projectId !== projectId),
+        { id: marker?.id ?? `tlsd_${ulid()}`, projectId, checkedAt: at },
+      ],
+    }));
+  }
+
+  /** Dial one hostname and record what it serves — or that it would not answer. */
+  private async sampleTlsHost(host: TlsHostRow, now: Date): Promise<void> {
+    const at = now.toISOString();
+    const watcher = this.certificateWatchers[0]!;
+    try {
+      const observed = await watcher.impl.checkCertificate(host.hostname);
+      const verdict = tlsVerdict(observed.core, now);
+      await this.store.update<TlsHostRow>(TLS_HOSTS, (rows) => ({
+        rows: rows.map((row) =>
+          row.id === host.id
+            ? {
+                ...row,
+                certificate: {
+                  subject: observed.core.subject,
+                  issuer: observed.core.issuer,
+                  notBefore: observed.core.notBefore,
+                  notAfter: observed.core.notAfter,
+                  chainTrusted: observed.core.chainTrusted,
+                  trustError: observed.core.trustError,
+                },
+                checkedAt: observed.core.checkedAt,
+              }
+            : row,
+        ),
+      }));
+      await this.record(`tls:${host.id}`, {
+        level: verdict.level,
+        summary: verdict.summary,
+        url: null,
+        source: "external",
+        checkedAt: observed.core.checkedAt,
+      });
+    } catch (error) {
+      // The last observed certificate stays — an unreachable host is not
+      // an expired one, and the page says which is which.
+      await this.store.update<TlsHostRow>(TLS_HOSTS, (rows) => ({
+        rows: rows.map((row) =>
+          row.id === host.id ? { ...row, checkedAt: at } : row,
+        ),
+      }));
+      await this.record(`tls:${host.id}`, {
+        level: "unknown",
+        summary: `Certificate check failed: ${message(error)}`,
+        url: null,
+        source: "error",
+        checkedAt: at,
+      });
+    }
+  }
+
   /**
    * Level transitions append; steady state re-confirms in place. History
    * is therefore "what changed, when", which is the question the page is
@@ -774,6 +1080,31 @@ export class MonitoringService {
     return this.store
       .read<WatchedServiceRow>(MONITORS)
       .filter((row) => row.projectId === projectId);
+  }
+
+  private tlsHostsFor(projectId: ProjectId): TlsHostRow[] {
+    return this.store
+      .read<TlsHostRow>(TLS_HOSTS)
+      .filter((row) => row.projectId === projectId)
+      .sort((a, b) => a.hostname.localeCompare(b.hostname));
+  }
+
+  /** The project's dns-bound, active accounts — what TLS hostnames derive from. */
+  private tlsDnsAccounts(projectId: ProjectId): ProviderAccountRow[] {
+    const bound = new Set(
+      this.bindings
+        .bindingsFor(projectId)
+        .filter((binding) => binding.capability === DNS)
+        .map((binding) => binding.accountId),
+    );
+    return this.accounts
+      .list()
+      .filter(
+        (account) =>
+          bound.has(account.id) &&
+          account.status === "active" &&
+          account.enabledCapabilities.includes(DNS),
+      );
   }
 
   /**
@@ -865,8 +1196,17 @@ export class MonitoringService {
       }
       return null;
     }
+    if (target.startsWith("tls:")) {
+      const hostId = target.slice("tls:".length);
+      if (!this.tlsHostsFor(projectId).some((row) => row.id === hostId)) {
+        throw new NotFoundError(
+          `No tracked TLS hostname ${hostId} in project ${projectId}`,
+        );
+      }
+      return null;
+    }
     throw new ValidationError(
-      `Not a note target: ${JSON.stringify(target)} — expected account:<id> or monitor:<id>`,
+      `Not a note target: ${JSON.stringify(target)} — expected account:<id>, monitor:<id>, or tls:<id>`,
     );
   }
 
@@ -925,3 +1265,56 @@ function historyFor(rows: StatusSnapshotRow[], subject: string): HistoryPoint[] 
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+// ── certificate verdict helpers ──────────────────────────────────────
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysUntil(notAfter: string | null, now: Date): number | null {
+  if (!notAfter) return null;
+  const expiry = new Date(notAfter).getTime();
+  if (Number.isNaN(expiry)) return null;
+  return Math.floor((expiry - now.getTime()) / DAY_MS);
+}
+
+const dateOnly = (iso: string): string => iso.slice(0, 10);
+
+/**
+ * The closed level set, applied to an observed certificate: expired is an
+ * outage, expiring or untrusted is degraded, anything else is operational.
+ * `unknown` never appears here — an observation exists, so silence rules
+ * do not apply.
+ */
+export function tlsVerdict(
+  core: Pick<
+    TlsCertificateCore,
+    "notAfter" | "issuer" | "chainTrusted" | "trustError"
+  >,
+  now: Date,
+): { level: StatusLevel; summary: string } {
+  const days = daysUntil(core.notAfter, now) ?? 0;
+  const issuer = core.issuer ? ` — ${core.issuer}` : "";
+  if (days < 0) {
+    const ago = Math.abs(days);
+    return {
+      level: "down",
+      summary: `Certificate expired ${ago === 0 ? "today" : `${ago} day${ago === 1 ? "" : "s"} ago`} (${dateOnly(core.notAfter)})${issuer}`,
+    };
+  }
+  if (days <= TLS_EXPIRY_WARN_DAYS) {
+    return {
+      level: "degraded",
+      summary: `Certificate expires ${days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`} (${dateOnly(core.notAfter)})${issuer}`,
+    };
+  }
+  if (core.chainTrusted === false) {
+    return {
+      level: "degraded",
+      summary: `Certificate chain not trusted: ${core.trustError ?? "unverified"} — expires ${dateOnly(core.notAfter)}`,
+    };
+  }
+  return {
+    level: "operational",
+    summary: `Certificate valid until ${dateOnly(core.notAfter)} (${days} days)${issuer}`,
+  };
+}

@@ -23,6 +23,7 @@ import {
   createEngine,
   databaseConfigFrom,
   type AuthContext,
+  type EmailSetupInput,
 } from "@trusplex/engine";
 
 const AUTH: AuthContext = { kind: "service", name: "mcp" };
@@ -103,7 +104,7 @@ async function main(): Promise<void> {
 
   server.tool(
     "get_monitoring",
-    "The project's monitoring picture for quick failure diagnosis: every dependency (bound connection) with the vendor's own reported status per capability — capability-specific where the connector reports one, its service-wide report otherwise, honest 'unknown' when it reports nothing — plus manually watched services (status pages, Downdetector) and operator notes.",
+    "The project's monitoring picture for quick failure diagnosis: every dependency (bound connection) with the vendor's own reported status per capability — capability-specific where the connector reports one, its service-wide report otherwise, honest 'unknown' when it reports nothing — plus manually watched services (status pages, Downdetector), TLS certificates for every hostname the project's DNS points somewhere (expiry, issuer, chain trust), and operator notes.",
     {},
     async () => {
       try {
@@ -125,6 +126,16 @@ async function main(): Promise<void> {
             source: w.sourceLabel,
             status: w.status,
             note: w.note,
+          })),
+          certificates: report.certificates.map((c) => ({
+            hostname: c.host.hostname,
+            zone: c.host.zoneName,
+            status: c.status,
+            daysRemaining: c.daysRemaining,
+            notAfter: c.host.certificate?.notAfter ?? null,
+            issuer: c.host.certificate?.issuer ?? null,
+            chainTrusted: c.host.certificate?.chainTrusted ?? null,
+            note: c.note,
           })),
         });
       } catch (error) {
@@ -292,6 +303,125 @@ async function main(): Promise<void> {
             status: result.change.status,
             expected: result.change.expected,
           },
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  const emailWizardShape = {
+    zoneUrn: z.string().describe("The zone, from find_dns_zone / list_dns_zones"),
+    spf: z
+      .object({
+        senders: z.array(
+          z.object({
+            mechanism: z.enum(["include", "a", "mx", "ip4", "ip6"]),
+            value: z.string().optional(),
+          }),
+        ),
+        all: z.enum(["softfail", "fail", "neutral"]).default("softfail"),
+      })
+      .optional()
+      .describe("Who may send: include:/ip4:/ip6:/a/mx mechanisms plus the all qualifier"),
+    dkim: z
+      .array(z.object({ selector: z.string(), value: z.string() }))
+      .optional()
+      .describe("Signing keys: the provider's selector and TXT value, verbatim"),
+    dmarc: z
+      .object({
+        policy: z.enum(["none", "quarantine", "reject"]),
+        rua: z.string().optional().describe("Aggregate report address"),
+        pct: z.number().int().min(0).max(100).optional(),
+      })
+      .optional(),
+    ttl: z.number().int().positive().optional(),
+  };
+  const emailWizardInput = (args: {
+    zoneUrn: string;
+    spf?:
+      | {
+          senders: Array<{
+            mechanism: "include" | "a" | "mx" | "ip4" | "ip6";
+            value?: string | undefined;
+          }>;
+          all: "softfail" | "fail" | "neutral";
+        }
+      | undefined;
+    dkim?: Array<{ selector: string; value: string }> | undefined;
+    dmarc?:
+      | {
+          policy: "none" | "quarantine" | "reject";
+          rua?: string | undefined;
+          pct?: number | undefined;
+        }
+      | undefined;
+    ttl?: number | undefined;
+  }): EmailSetupInput => ({
+    zone: args.zoneUrn as never,
+    ...(args.spf
+      ? {
+          spf: {
+            senders: args.spf.senders.map((sender) => ({
+              mechanism: sender.mechanism,
+              ...(sender.value !== undefined ? { value: sender.value } : {}),
+            })),
+            all: args.spf.all,
+          },
+        }
+      : {}),
+    ...(args.dkim ? { dkim: args.dkim } : {}),
+    ...(args.dmarc
+      ? {
+          dmarc: {
+            policy: args.dmarc.policy,
+            ...(args.dmarc.rua !== undefined ? { rua: args.dmarc.rua } : {}),
+            ...(args.dmarc.pct !== undefined ? { pct: args.dmarc.pct } : {}),
+          },
+        }
+      : {}),
+    ...(args.ttl !== undefined ? { ttl: args.ttl } : {}),
+  });
+
+  server.tool(
+    "plan_email_setup",
+    "Plan SPF/DKIM/DMARC records for a zone WITHOUT writing anything: which TXT records would be created or updated, their exact proposed contents versus what the zone answers today, and honest warnings (multiple SPF records, p=none without reporting, enforcement with nothing to align). Apply with apply_email_setup.",
+    emailWizardShape,
+    async (args) => {
+      try {
+        const plan = await engine.wizards.planEmailSetup(
+          AUTH,
+          project.id,
+          emailWizardInput(args),
+        );
+        return text(plan);
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
+    "apply_email_setup",
+    "Apply the email wizard: recomputes the plan from the live zone, then writes each non-noop record through the standard DNS edit path — one audited, propagation-tracked change per record. Returns the change ids for get_dns_change.",
+    emailWizardShape,
+    async (args) => {
+      try {
+        const result = await engine.wizards.applyEmailSetup(
+          AUTH,
+          project.id,
+          emailWizardInput(args),
+        );
+        return text({
+          zone: result.plan.zone,
+          warnings: result.plan.warnings,
+          applied: result.applied.map((entry) => ({
+            key: entry.step.key,
+            recordName: entry.step.recordName,
+            action: entry.step.action,
+            proposed: entry.step.proposed,
+            changeId: entry.change?.id ?? null,
+          })),
         });
       } catch (error) {
         return failure(error);
