@@ -26,6 +26,7 @@
     "@trusplex/capability-domain-search": "workspace:*",
     "@trusplex/capability-git-transport": "workspace:*",
     "@trusplex/capability-identity-provider": "workspace:*",
+    "@trusplex/capability-service-status": "workspace:*",
     "@trusplex/capability-trademark-search": "workspace:*",
     "@trusplex/connector-cloudflare": "workspace:*",
     "@trusplex/connector-git-remote": "workspace:*",
@@ -34,6 +35,7 @@
     "@trusplex/kernel": "workspace:*",
     "@trusplex/registry": "workspace:*",
     "@trusplex/service-domain-search": "workspace:*",
+    "@trusplex/service-status-watch": "workspace:*",
     "jose": "^6.2.8",
     "pg": "^8.16.0",
     "zod": "^4.4.3"

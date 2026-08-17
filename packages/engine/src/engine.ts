@@ -22,12 +22,17 @@ import {
   DOMAIN_SEARCH,
   type DomainSearchCapability,
 } from "@trusplex/capability-domain-search";
+import {
+  SERVICE_STATUS,
+  type ServiceStatusCapability,
+} from "@trusplex/capability-service-status";
 import { IDENTITY_PROVIDER } from "@trusplex/capability-identity-provider";
 import cloudflare from "@trusplex/connector-cloudflare";
 import github from "@trusplex/connector-github";
 import gitRemote from "@trusplex/connector-git-remote";
 import identityProviderConnectors from "@trusplex/connector-oidc";
 import domainSearchService from "@trusplex/service-domain-search";
+import statusWatchService from "@trusplex/service-status-watch";
 import { TokenBucketLimiter } from "./ratelimit.js";
 import { type StateStore } from "./store/state-store.js";
 import { JsonStore } from "./store/json-store.js";
@@ -41,6 +46,7 @@ import { BindingService, type ProjectRow } from "./bindings.js";
 import { AuditLog } from "./audit.js";
 import { DnsService } from "./dns.js";
 import { GitService } from "./git.js";
+import { MonitoringService, type InHouseWatcher } from "./monitoring.js";
 import { SearchService } from "./search.js";
 import { PropagationChecker } from "./propagation.js";
 import { JobRunner } from "./jobs.js";
@@ -111,6 +117,7 @@ export class TrusplexEngine {
   readonly dns: DnsService;
   readonly git: GitService;
   readonly search: SearchService;
+  readonly monitoring: MonitoringService;
   readonly jobs: JobRunner;
   readonly auth: AuthService;
   readonly registry: ConnectorRegistry;
@@ -124,6 +131,7 @@ export class TrusplexEngine {
     dns: DnsService;
     git: GitService;
     search: SearchService;
+    monitoring: MonitoringService;
     jobs: JobRunner;
     auth: AuthService;
     registry: ConnectorRegistry;
@@ -136,6 +144,7 @@ export class TrusplexEngine {
     this.dns = options.dns;
     this.git = options.git;
     this.search = options.search;
+    this.monitoring = options.monitoring;
     this.jobs = options.jobs;
     this.auth = options.auth;
     this.registry = options.registry;
@@ -177,6 +186,7 @@ export async function createEngine(
     gitRemote,
     ...identityProviderConnectors,
     domainSearchService,
+    statusWatchService,
   ]) {
     registry.register(connector);
   }
@@ -240,6 +250,22 @@ export async function createEngine(
     return null;
   })();
 
+  // Every in-house service_status implementation is a watch source the
+  // monitoring page can add targets through — keyless status consumption
+  // is engine infrastructure, never a Connection (ADR-0009 reverse rule).
+  const watchers: InHouseWatcher[] = [];
+  for (const [connectorId, instance] of inHouse) {
+    const impl = instance.capability(SERVICE_STATUS);
+    if (impl) {
+      watchers.push({
+        connectorId: asConnectorId(connectorId),
+        displayName: registry.get(asConnectorId(connectorId)).manifest.displayName,
+        instance,
+        impl: impl as ServiceStatusCapability,
+      });
+    }
+  }
+
   const search = new SearchService({
     accounts,
     pool,
@@ -248,8 +274,17 @@ export async function createEngine(
     authorizer: auth,
     searcher,
   });
+  const monitoring = new MonitoringService({
+    accounts,
+    pool,
+    bindings,
+    audit,
+    store,
+    authorizer: auth,
+    watchers,
+  });
   const checker = new PropagationChecker(fetchImpl, options.dohResolvers);
-  const jobs = new JobRunner({ dns, checker, logger });
+  const jobs = new JobRunner({ dns, checker, monitoring, logger });
 
   const engine = new TrusplexEngine({
     accounts,
@@ -258,6 +293,7 @@ export async function createEngine(
     dns,
     git,
     search,
+    monitoring,
     jobs,
     auth,
     registry,

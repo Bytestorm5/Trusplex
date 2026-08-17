@@ -37,6 +37,11 @@ async function main(): Promise<void> {
             `[worker] ran ${result.checked} propagation check(s), ${result.pending} still pending`,
           );
         }
+        if (result.statusChecks > 0) {
+          console.info(
+            `[worker] sampled ${result.statusChecks} monitoring subject(s)`,
+          );
+        }
       })
       .catch((error) => console.error("[worker] tick failed", error));
   }, TICK_INTERVAL_MS);

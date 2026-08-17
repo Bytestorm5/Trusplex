@@ -13,6 +13,7 @@ import type { AccountId, Capability, ConnectorId } from "./ids.js";
 import type { Credentials } from "./credentials.js";
 import type { CapabilityDeclaration } from "./declaration.js";
 import type { PortabilityAnnotation } from "./envelope.js";
+import type { StatusHistoryEntry, StatusReport } from "./status.js";
 
 /** Injected clock — never `Date.now()` in connector code (spec §8.1). */
 export interface Clock {
@@ -214,6 +215,16 @@ export interface ConnectorInstance {
    * operations interface — the registry mediates so they never guess.
    */
   capability(capability: Capability): unknown;
+  /**
+   * GENERAL status of the vendor behind this account (status.ts). Optional:
+   * a connector with nothing to ask stays silent and the engine reports
+   * "unknown". A capability implementation that also implements
+   * StatusReporter overrides this for its own slice — the engine resolves
+   * capability-specific → general → none, in that order.
+   */
+  status?(): Promise<StatusReport>;
+  /** Reported history behind the general report — optional at every level. */
+  statusHistory?(): Promise<StatusHistoryEntry[]>;
   close?(): Promise<void>;
 }
 

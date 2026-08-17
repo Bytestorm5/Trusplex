@@ -387,6 +387,82 @@ export async function setUserActiveAction(data: FormData): Promise<void> {
   redirect("/settings/access");
 }
 
+// ── monitoring ───────────────────────────────────────────────────────
+
+const monitoringBack = (data: FormData): string =>
+  `/monitoring?project=${encodeURIComponent(str(data, "projectId"))}`;
+
+export async function monitoringRefreshAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const back = monitoringBack(data);
+  try {
+    await eng.monitoring.refresh(auth, asProjectId(str(data, "projectId")));
+  } catch (error) {
+    backWithError(back, error);
+  }
+  revalidatePath("/monitoring");
+  redirect(back);
+}
+
+export async function monitoringNoteAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const back = monitoringBack(data);
+  try {
+    await eng.monitoring.setNote(
+      auth,
+      asProjectId(str(data, "projectId")),
+      str(data, "target"),
+      String(data.get("note") ?? ""),
+    );
+  } catch (error) {
+    backWithError(back, error);
+  }
+  revalidatePath("/monitoring");
+  redirect(back);
+}
+
+export async function watchServiceAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const back = monitoringBack(data);
+  try {
+    const accountId = str(data, "accountId");
+    await eng.monitoring.watch(auth, asProjectId(str(data, "projectId")), {
+      connectorId: asConnectorId(str(data, "connectorId")),
+      accountId: accountId === "" ? null : asAccountId(accountId),
+      service: str(data, "service"),
+      ...(str(data, "name") ? { name: str(data, "name") } : {}),
+    });
+  } catch (error) {
+    backWithError(back, error);
+  }
+  revalidatePath("/monitoring");
+  redirect(
+    `${monitoringBack(data)}&saved=${encodeURIComponent("Now watching it.")}`,
+  );
+}
+
+export async function unwatchServiceAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const back = monitoringBack(data);
+  try {
+    await eng.monitoring.unwatch(
+      auth,
+      asProjectId(str(data, "projectId")),
+      str(data, "monitorId"),
+    );
+  } catch (error) {
+    backWithError(back, error);
+  }
+  revalidatePath("/monitoring");
+  redirect(
+    `${monitoringBack(data)}&saved=${encodeURIComponent("Stopped watching it.")}`,
+  );
+}
+
 // ── projects (repositories imported through Git connections) ─────────
 
 export async function importRepositoriesAction(data: FormData): Promise<void> {

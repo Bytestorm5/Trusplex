@@ -426,3 +426,16 @@
 a.tpx-tab {
   text-decoration: none;
 }
+
+/* Monitoring — fixed layout so a long summary or service id wraps inside
+   its column instead of shoving the actions off the card. */
+.monitor-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.monitor-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+  vertical-align: top;
+}

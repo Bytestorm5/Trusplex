@@ -29,7 +29,7 @@ pnpm --filter @trusplex/mcp dev      # MCP agent surface (stdio)
 - **Resources are URNs** above the connector layer: `trusplex:{accountId}:{capability}:{resourceType}:{providerResourceId}`. Bare provider ids never cross that boundary.
 - **Ambiguity is a hard error**: natural-key operations resolving in >1 bound account throw `AmbiguousTargetError` with every candidate. Never pick one, never prefer the default (spec §8.6).
 - **Conformance suites ship from capability packages** (`@trusplex/capability-*/testing`) and every implementation runs them against recorded fixtures.
-- **Feature writes authorize inside the engine** (dns and search take an `AuthContext` and check Alfiz before acting; `engine/src/auth/alfiz.ts` holds the catalog) and write audit events carrying actor + accountId + connectorId + capability + URN + diff. Account/binding/user management is gated at the app boundary (`eng.auth.require(...)` in every server action) in this slice — if you add a new surface that mutates those, gate it there too.
+- **Feature writes authorize inside the engine** (dns, search, and monitoring take an `AuthContext` and check Alfiz before acting; `engine/src/auth/alfiz.ts` holds the catalog) and write audit events carrying actor + accountId + connectorId + capability + URN + diff. Account/binding/user management is gated at the app boundary (`eng.auth.require(...)` in every server action) in this slice — if you add a new surface that mutates those, gate it there too.
 
 ## UI work
 

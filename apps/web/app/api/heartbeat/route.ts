@@ -44,6 +44,7 @@ async function beat(request: NextRequest): Promise<NextResponse> {
     ok: true,
     checked: result.checked,
     pending: result.pending,
+    statusChecks: result.statusChecks,
     at: new Date().toISOString(),
   });
 }

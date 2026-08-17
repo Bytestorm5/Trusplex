@@ -102,6 +102,38 @@ async function main(): Promise<void> {
   );
 
   server.tool(
+    "get_monitoring",
+    "The project's monitoring picture for quick failure diagnosis: every dependency (bound connection) with the vendor's own reported status per capability — capability-specific where the connector reports one, its service-wide report otherwise, honest 'unknown' when it reports nothing — plus manually watched services (status pages, Downdetector) and operator notes.",
+    {},
+    async () => {
+      try {
+        const report = await engine.monitoring.projectMonitoring(AUTH, project.id);
+        return text({
+          dependencies: report.dependencies.map((d) => ({
+            accountId: d.accountId,
+            connector: d.connectorId,
+            label: d.label,
+            credentialStatus: d.connectionStatus,
+            overall: d.overall,
+            capabilities: d.capabilities,
+            note: d.note,
+            lastCheckedAt: d.lastCheckedAt,
+          })),
+          watched: report.watched.map((w) => ({
+            name: w.monitor.name,
+            service: w.monitor.service,
+            source: w.sourceLabel,
+            status: w.status,
+            note: w.note,
+          })),
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
     "search_domains",
     "Search domain name candidates: in-house RDAP availability + web presence + trademark screening, merged with availability checks from every bound registrar connection that supports them.",
     {

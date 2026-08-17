@@ -8,6 +8,7 @@ This repository is the **precedent-setting first slice**: the monorepo structure
 
 - **Domain search** — mostly in-house: candidate generation, direct ICANN RDAP lookups, DNS-presence probing, trademark screening, merged with availability answers from every connected registrar that can give one. Registration goes through the one connection the user names.
 - **DNS** — practically a passthrough: display the records for a domain, route automatically to the connection that holds the zone, pass edits through — then track propagation until public resolvers agree, and expose the same edit path programmatically (`engine.dns.requestEdit`) for the rest of the codebase.
+- **Monitoring** — per project, every service it depends on with the vendor's own reported status (capability-specific where the connector reports one, service-wide otherwise, honest `unknown` when it reports nothing), plus manually watched services — any public status page or Downdetector company page, no key required — with operator notes for quick failure diagnosis.
 
 The only vendor connector in this slice is **Cloudflare**. The structure is the point; more connectors come with time.
 
@@ -41,7 +42,7 @@ Add a Cloudflare or GitHub connection under **Settings → Connections** with a 
 ```
 apps/
   web/        Next.js dashboard — thin: server actions call the engine, nothing else
-  worker/     plain Node — propagation checks, future reconciliation & uptime
+  worker/     plain Node — propagation checks + monitoring samples, future reconciliation & uptime
   mcp/        agent surface — engine capabilities as MCP tools over stdio
 packages/
   kernel/     zero-dependency contracts: envelope, errors, URNs, connector factory shapes
@@ -49,6 +50,7 @@ packages/
     dns/                  Core schemas, verbs, declaration features, conformance suite
     domain-registration/  same, for registrars
     domain-search/        same, for search signals (implemented in-house)
+    service-status/       same, for the observed health of named third-party services
     git-transport/        same, for repositories + the Git wire protocol parser
     identity-provider/    same, for OIDC discovery, PKCE, and verified claims
   connectors/
@@ -58,6 +60,7 @@ packages/
     oidc/                 identity_provider — Google, Entra, Okta, Auth0, Keycloak, Authentik, Custom
   services/
     domain-search/        the in-house T4 implementation — structurally a connector
+    status-watch/         keyless service_status source: public status pages + Downdetector
   registry/   capability ↔ connector resolution; the §8.6 account-resolution rules
   engine/     state, credentials, accounts, bindings, projects, audit, auth (password+OIDC+Alfiz), jobs
   ui/         the Trusplex design system as typed React components + one stylesheet

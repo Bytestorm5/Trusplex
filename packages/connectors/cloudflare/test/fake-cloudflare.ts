@@ -52,10 +52,32 @@ let nextId = 0xa000;
  * connector itself leaks state — which is what multi-instance.test.ts
  * exists to catch.
  */
+/** Statuspage-shaped payload served for www.cloudflarestatus.com. */
+export interface FakeStatusPage {
+  indicator: string;
+  description: string;
+  components: Array<{ name: string; status: string }>;
+  incidents: Array<{ name: string; impact: string; created_at: string }>;
+}
+
+export const healthyStatusPage = (): FakeStatusPage => ({
+  indicator: "none",
+  description: "All Systems Operational",
+  components: [
+    { name: "Cloudflare Sites and Services - DNS", status: "operational" },
+    { name: "Authoritative DNS", status: "operational" },
+    { name: "API", status: "operational" },
+    { name: "Workers", status: "operational" },
+  ],
+  incidents: [],
+});
+
 export class FakeCloudflare {
   private readonly datasets = new Map<string, Dataset>();
   /** When set, every request for this token 429s with Retry-After. */
   readonly throttledTokens = new Set<string>();
+  /** The vendor status page — keyless, shared across every token. */
+  statusPage: FakeStatusPage = healthyStatusPage();
   requestCount = 0;
 
   addToken(token: string, dataset: Dataset): void {
@@ -65,6 +87,12 @@ export class FakeCloudflare {
   readonly fetch: FetchLike = async (input, init) => {
     this.requestCount += 1;
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+
+    // The status page is not the API: public, unauthenticated, own host.
+    if (url.host === "www.cloudflarestatus.com") {
+      return this.routeStatusPage(url);
+    }
+
     const headers = new Headers(init?.headers);
     const auth = headers.get("authorization") ?? "";
     const token = auth.replace(/^Bearer /, "");
@@ -88,6 +116,29 @@ export class FakeCloudflare {
 
     return this.route(method, path, url, data, body);
   };
+
+  private routeStatusPage(url: URL): Response {
+    const body = (payload: unknown) =>
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    if (url.pathname === "/api/v2/summary.json") {
+      return body({
+        page: { name: "Cloudflare", url: "https://www.cloudflarestatus.com" },
+        status: {
+          indicator: this.statusPage.indicator,
+          description: this.statusPage.description,
+        },
+        components: this.statusPage.components,
+        incidents: this.statusPage.incidents,
+      });
+    }
+    if (url.pathname === "/api/v2/incidents.json") {
+      return body({ incidents: this.statusPage.incidents });
+    }
+    return new Response("not found", { status: 404 });
+  }
 
   private route(
     method: string,

@@ -1,0 +1,24 @@
+{
+  "page": {
+    "id": "umbrella01",
+    "name": "Umbrella Platform",
+    "url": "https://status.umbrella.example",
+    "updated_at": "2026-08-14T11:40:00.000Z"
+  },
+  "status": {
+    "indicator": "major",
+    "description": "Partial System Outage"
+  },
+  "components": [
+    { "id": "u-api", "name": "API", "status": "major_outage" },
+    { "id": "u-web", "name": "Web app", "status": "operational" }
+  ],
+  "incidents": [
+    {
+      "id": "inc-9",
+      "name": "Elevated error rates on the API",
+      "status": "investigating",
+      "impact": "major"
+    }
+  ]
+}

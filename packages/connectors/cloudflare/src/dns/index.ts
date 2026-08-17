@@ -8,6 +8,8 @@ import {
   type InstanceContext,
   type Resource,
   type ResourceUrn,
+  type StatusReport,
+  type StatusReporter,
   ValidationError,
   asConnectorId,
   parseUrn,
@@ -26,6 +28,7 @@ import {
   type DnsZoneCore,
 } from "@trusplex/capability-dns";
 import type { CloudflareClient } from "../core/client.js";
+import type { CloudflareStatusSource } from "../core/status.js";
 import {
   type CloudflareDnsRecord,
   type CloudflareZone,
@@ -38,13 +41,29 @@ import {
 
 export const CLOUDFLARE_ID = asConnectorId("cloudflare");
 
-export class CloudflareDns implements DnsCapability {
+export class CloudflareDns implements DnsCapability, StatusReporter {
   private readonly ctx: InstanceContext;
   private readonly client: CloudflareClient;
+  private readonly statusSource: CloudflareStatusSource;
 
-  constructor(ctx: InstanceContext, client: CloudflareClient) {
+  constructor(
+    ctx: InstanceContext,
+    client: CloudflareClient,
+    statusSource: CloudflareStatusSource,
+  ) {
     this.ctx = ctx;
     this.client = client;
+    this.statusSource = statusSource;
+  }
+
+  /**
+   * Capability-specific status (kernel StatusReporter): the DNS components
+   * of Cloudflare's status page, not the whole vendor — a Workers incident
+   * is not a DNS incident. The engine prefers this over the instance's
+   * general report.
+   */
+  status(): Promise<StatusReport> {
+    return this.statusSource.componentStatus(/\bDNS\b/i, "DNS");
   }
 
   declaration(): CapabilityDeclaration {

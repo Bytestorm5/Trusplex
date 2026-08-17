@@ -15,10 +15,13 @@ import {
   type Connector,
   type ConnectorInstance,
   type InstanceContext,
+  type StatusHistoryEntry,
+  type StatusReport,
   UnsupportedError,
 } from "@trusplex/kernel";
 import { GIT_TRANSPORT } from "@trusplex/capability-git-transport";
 import { GitHubClient } from "./core/client.js";
+import { GitHubStatusSource } from "./core/status.js";
 import { identifyAccount } from "./core/identify.js";
 import { GitHubGitTransport } from "./git-transport/index.js";
 import { githubManifest } from "./manifest.js";
@@ -28,12 +31,14 @@ class GitHubInstance implements ConnectorInstance {
   readonly accountId;
   private readonly client: GitHubClient;
   private readonly git: GitHubGitTransport;
+  private readonly statusSource: GitHubStatusSource;
   private fingerprint: string | null | undefined;
 
   constructor(ctx: InstanceContext) {
     this.accountId = ctx.accountId;
     this.client = new GitHubClient(ctx);
     this.git = new GitHubGitTransport(ctx, this.client);
+    this.statusSource = new GitHubStatusSource(ctx);
   }
 
   async identify(): Promise<string | null> {
@@ -52,6 +57,15 @@ class GitHubInstance implements ConnectorInstance {
 
   capability(capability: Capability): unknown {
     return capability === GIT_TRANSPORT ? this.git : null;
+  }
+
+  /** General status from www.githubstatus.com — no capability narrows it yet. */
+  status(): Promise<StatusReport> {
+    return this.statusSource.overall();
+  }
+
+  statusHistory(): Promise<StatusHistoryEntry[]> {
+    return this.statusSource.history();
   }
 }
 

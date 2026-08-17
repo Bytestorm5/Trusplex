@@ -48,6 +48,16 @@ export {
 } from "./declaration.js";
 
 export {
+  type StatusLevel,
+  type StatusReport,
+  type StatusHistoryEntry,
+  type StatusReporter,
+  STATUS_LEVELS,
+  worstStatusLevel,
+  isStatusReporter,
+} from "./status.js";
+
+export {
   type Clock,
   type Logger,
   type RateLimiter,

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  Activity,
   Cable,
   FolderGit2,
   Globe,
@@ -35,6 +36,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       href: "/projects",
       icon: <FolderGit2 {...ICON} />,
       needs: "trusplex.projects.read",
+    },
+    {
+      label: "Monitoring",
+      href: "/monitoring",
+      icon: <Activity {...ICON} />,
+      needs: "trusplex.monitoring.read",
     },
   ];
   const settings = [

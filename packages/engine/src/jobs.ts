@@ -1,8 +1,8 @@
 /**
  * The job runner (ADR-0008). The ENGINE owns the work; nothing owns the
  * loop. `tick()` is the single idempotent unit of background work — DNS
- * propagation checks in this slice — and every scheduler drives the same
- * method:
+ * propagation checks and monitoring status samples in this slice — and
+ * every scheduler drives the same method:
  *
  *   - hosted: a platform cron hits the web app's /api/heartbeat
  *   - local:  the optional worker calls it on an interval
@@ -16,6 +16,7 @@
 
 import type { Logger } from "@trusplex/kernel";
 import type { DnsService } from "./dns.js";
+import type { MonitoringService } from "./monitoring.js";
 import type { PropagationChecker } from "./propagation.js";
 
 export interface TickResult {
@@ -23,11 +24,14 @@ export interface TickResult {
   checked: number;
   /** Changes still propagating after this run. */
   pending: number;
+  /** Monitoring subjects (dependencies + watched services) sampled by this run. */
+  statusChecks: number;
 }
 
 export class JobRunner {
   private readonly dns: DnsService;
   private readonly checker: PropagationChecker;
+  private readonly monitoring: MonitoringService;
   private readonly logger: Logger;
   /** Coalesces overlapping heartbeats into one run per process. */
   private inFlight: Promise<TickResult> | null = null;
@@ -35,10 +39,12 @@ export class JobRunner {
   constructor(options: {
     dns: DnsService;
     checker: PropagationChecker;
+    monitoring: MonitoringService;
     logger: Logger;
   }) {
     this.dns = options.dns;
     this.checker = options.checker;
+    this.monitoring = options.monitoring;
     this.logger = options.logger;
   }
 
@@ -75,9 +81,22 @@ export class JobRunner {
         });
       }
     }
+    // Status sampling is interval-guarded per subject inside the service,
+    // so a fast heartbeat re-asks nobody (at-least-once, never a stampede).
+    let statusChecks = 0;
+    try {
+      statusChecks = await this.monitoring.sample(now);
+      if (statusChecks > 0) {
+        this.logger.info("monitoring sample", { subjects: statusChecks });
+      }
+    } catch (error) {
+      this.logger.warn("monitoring sample failed", { error: String(error) });
+    }
+
     return {
       checked: due.length,
       pending: this.dns.changes({ pendingOnly: true }).length,
+      statusChecks,
     };
   }
 }

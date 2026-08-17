@@ -1,0 +1,17 @@
+{
+  "page": {
+    "id": "acmepage01",
+    "name": "Acme Cloud",
+    "url": "https://status.acme.dev",
+    "updated_at": "2026-08-14T11:58:00.000Z"
+  },
+  "status": {
+    "indicator": "none",
+    "description": "All Systems Operational"
+  },
+  "components": [
+    { "id": "c-api", "name": "API", "status": "operational" },
+    { "id": "c-dash", "name": "Dashboard", "status": "operational" }
+  ],
+  "incidents": []
+}

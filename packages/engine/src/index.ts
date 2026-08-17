@@ -29,6 +29,20 @@ export {
 export type { AuditEventRow } from "./audit.js";
 export type { DnsEdit, DnsChangeRow, ZoneWithAccount } from "./dns.js";
 export type {
+  MonitoringReport,
+  ProjectDependency,
+  DependencyCapabilityStatus,
+  WatchedServiceView,
+  WatchedServiceRow,
+  WatchSourceResult,
+  WatchCandidate,
+  EffectiveStatus,
+  HistoryPoint,
+  StatusSource,
+  StatusSnapshotRow,
+  MonitoringNoteRow,
+} from "./monitoring.js";
+export type {
   SearchReport,
   CandidateReport,
   RegistrarAnswer,

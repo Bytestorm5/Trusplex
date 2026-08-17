@@ -11,11 +11,14 @@ import {
   type Connector,
   type ConnectorInstance,
   type InstanceContext,
+  type StatusHistoryEntry,
+  type StatusReport,
   UnsupportedError,
 } from "@trusplex/kernel";
 import { DNS } from "@trusplex/capability-dns";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
 import { CloudflareClient } from "./core/client.js";
+import { CloudflareStatusSource } from "./core/status.js";
 import { identifyAccount } from "./core/identify.js";
 import { CloudflareDns } from "./dns/index.js";
 import { CloudflareDomainRegistration } from "./domain-registration/index.js";
@@ -27,12 +30,14 @@ class CloudflareInstance implements ConnectorInstance {
   private readonly dns: CloudflareDns;
   private readonly registration: CloudflareDomainRegistration;
   private readonly client: CloudflareClient;
+  private readonly statusSource: CloudflareStatusSource;
   private fingerprint: string | null | undefined;
 
   constructor(ctx: InstanceContext) {
     this.accountId = ctx.accountId;
     this.client = new CloudflareClient(ctx);
-    this.dns = new CloudflareDns(ctx, this.client);
+    this.statusSource = new CloudflareStatusSource(ctx);
+    this.dns = new CloudflareDns(ctx, this.client, this.statusSource);
     this.registration = new CloudflareDomainRegistration(ctx, this.client);
   }
 
@@ -56,6 +61,20 @@ class CloudflareInstance implements ConnectorInstance {
     if (capability === DNS) return this.dns;
     if (capability === DOMAIN_REGISTRATION) return this.registration;
     return null;
+  }
+
+  /**
+   * General status from www.cloudflarestatus.com's rollup. The dns
+   * implementation overrides this with the DNS components (kernel fallback:
+   * capability-specific → general); domain_registration has no component of
+   * its own and honestly inherits this report.
+   */
+  status(): Promise<StatusReport> {
+    return this.statusSource.overall();
+  }
+
+  statusHistory(): Promise<StatusHistoryEntry[]> {
+    return this.statusSource.history();
   }
 }
 
