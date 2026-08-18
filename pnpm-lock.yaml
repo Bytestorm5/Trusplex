@@ -373,6 +373,31 @@ importers:
         specifier: ^4.1.10
         version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
 
+  packages/connectors/euipo:
+    dependencies:
+      '@trusplex/capability-trademark-search':
+        specifier: workspace:*
+        version: link:../../capabilities/trademark-search
+      '@trusplex/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+    devDependencies:
+      '@trusplex/tsconfig':
+        specifier: workspace:*
+        version: link:../../../tooling/tsconfig
+      '@trusplex/vitest-config':
+        specifier: workspace:*
+        version: link:../../../tooling/vitest-config
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
+
   packages/connectors/git-remote:
     dependencies:
       '@trusplex/capability-git-transport':
@@ -451,6 +476,31 @@ importers:
         specifier: ^4.1.10
         version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
 
+  packages/connectors/uspto:
+    dependencies:
+      '@trusplex/capability-trademark-search':
+        specifier: workspace:*
+        version: link:../../capabilities/trademark-search
+      '@trusplex/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+    devDependencies:
+      '@trusplex/tsconfig':
+        specifier: workspace:*
+        version: link:../../../tooling/tsconfig
+      '@trusplex/vitest-config':
+        specifier: workspace:*
+        version: link:../../../tooling/vitest-config
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.10(@types/node@22.20.1)(vite@8.2.1(@types/node@22.20.1)(esbuild@0.28.2)(tsx@4.23.12))
+
   packages/engine:
     dependencies:
       '@alfiz/application':
@@ -489,6 +539,9 @@ importers:
       '@trusplex/connector-cloudflare':
         specifier: workspace:*
         version: link:../connectors/cloudflare
+      '@trusplex/connector-euipo':
+        specifier: workspace:*
+        version: link:../connectors/euipo
       '@trusplex/connector-git-remote':
         specifier: workspace:*
         version: link:../connectors/git-remote
@@ -498,6 +551,9 @@ importers:
       '@trusplex/connector-oidc':
         specifier: workspace:*
         version: link:../connectors/oidc
+      '@trusplex/connector-uspto':
+        specifier: workspace:*
+        version: link:../connectors/uspto
       '@trusplex/kernel':
         specifier: workspace:*
         version: link:../kernel

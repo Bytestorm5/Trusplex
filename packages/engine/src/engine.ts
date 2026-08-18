@@ -32,9 +32,11 @@ import {
 } from "@trusplex/capability-tls-certificate";
 import { IDENTITY_PROVIDER } from "@trusplex/capability-identity-provider";
 import cloudflare from "@trusplex/connector-cloudflare";
+import euipo from "@trusplex/connector-euipo";
 import github from "@trusplex/connector-github";
 import gitRemote from "@trusplex/connector-git-remote";
 import identityProviderConnectors from "@trusplex/connector-oidc";
+import uspto from "@trusplex/connector-uspto";
 import domainSearchService from "@trusplex/service-domain-search";
 import statusWatchService from "@trusplex/service-status-watch";
 import tlsWatchService from "@trusplex/service-tls-watch";
@@ -201,6 +203,8 @@ export async function createEngine(
     cloudflare,
     github,
     gitRemote,
+    uspto,
+    euipo,
     ...identityProviderConnectors,
     domainSearchService,
     statusWatchService,

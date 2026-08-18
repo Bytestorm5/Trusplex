@@ -1,0 +1,33 @@
+{
+  "name": "@trusplex/connector-uspto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "USPTO connector: trademark_search against the United States federal register - term hits from the USPTO's own search system, credentialed by a USPTO.gov API key verified at the TSDR enterprise gateway.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trusplex/capability-trademark-search": "workspace:*",
+    "@trusplex/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@trusplex/tsconfig": "workspace:*",
+    "@trusplex/vitest-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.1.10"
+  }
+}
