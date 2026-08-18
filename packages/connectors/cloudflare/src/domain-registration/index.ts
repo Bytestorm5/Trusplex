@@ -27,6 +27,7 @@ import {
   type RegistrationRequest,
 } from "@trusplex/capability-domain-registration";
 import type { CloudflareClient } from "../core/client.js";
+import { resolveCfAccountId } from "../core/account.js";
 import {
   type CloudflareRegistrarDomain,
   type RegistrarMappingContext,
@@ -34,10 +35,6 @@ import {
 } from "./mapping.js";
 
 const CLOUDFLARE_ID = asConnectorId("cloudflare");
-
-interface CloudflareAccountRef {
-  id: string;
-}
 
 export class CloudflareDomainRegistration
   implements DomainRegistrationCapability
@@ -133,24 +130,8 @@ export class CloudflareDomainRegistration
 
   private async resolveCfAccountId(): Promise<string> {
     if (this.cfAccountId) return this.cfAccountId;
-    const configured = this.ctx.config?.["cloudflareAccountId"];
-    if (typeof configured === "string" && configured.length > 0) {
-      this.cfAccountId = configured;
-      return configured;
-    }
-    const { results } = await this.client.paginate<CloudflareAccountRef>(
-      "/accounts",
-    );
-    const first = results
-      .map((account) => account.id)
-      .sort()[0];
-    if (!first) {
-      throw new ValidationError(
-        "This token sees no Cloudflare accounts — set config.cloudflareAccountId or use a token with account scope",
-      );
-    }
-    this.cfAccountId = first;
-    return first;
+    this.cfAccountId = await resolveCfAccountId(this.client, this.ctx.config);
+    return this.cfAccountId;
   }
 
   private mappingContext(): RegistrarMappingContext {

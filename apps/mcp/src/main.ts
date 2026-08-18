@@ -449,6 +449,133 @@ async function main(): Promise<void> {
     },
   );
 
+  server.tool(
+    "list_workloads",
+    "List deployed workloads (service_deployment) across every bound connection: name, kind, runtime contract, source, domains, env var KEYS (values elided here — see get_workload), and which connection holds each. Two connections can hold same-named workloads; the URN says which is which.",
+    {},
+    async () => {
+      try {
+        const workloads = await engine.deployments.listWorkloads(AUTH, project.id);
+        return text(
+          workloads.map((entry) => ({
+            urn: entry.workload.urn,
+            name: entry.workload.core.name,
+            kind: entry.workload.core.kind,
+            runtimeContract: entry.workload.core.runtimeContract,
+            source: entry.workload.core.source,
+            domains: entry.workload.core.domains,
+            envKeys: entry.workload.core.env.map((v) => v.key),
+            connection: entry.account.label,
+            accountId: entry.account.id,
+          })),
+        );
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
+    "get_workload",
+    "One workload in full: config, env vars (literal values shown; write-only values and provider refs shown as their kind, never fabricated), releases with the live traffic split, attachments (ext), and the provider's declared profile (release model, scale, regions, accepted sources) that says which verbs will work here.",
+    { workloadUrn: z.string() },
+    async ({ workloadUrn }) => {
+      try {
+        const detail = await engine.deployments.workloadDetail(
+          AUTH,
+          workloadUrn as never,
+        );
+        return text({
+          urn: detail.workload.urn,
+          connection: detail.account.label,
+          core: detail.workload.core,
+          ext: detail.workload.ext,
+          releases: detail.releases.map((release) => ({
+            urn: release.urn,
+            ...release.core,
+          })),
+          profile: detail.profile,
+          notes: detail.declaration.notes ?? [],
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
+    "plan_release",
+    "The pre-apply diff for pointing a workload's traffic at a release (promotion and rollback are both this) WITHOUT writing anything: what moves, hard blockers (apply will refuse), whether the write is IRREVERSIBLE and why, and side effects on future deploys. Always call this before apply_release and show the user any irreversible reasons.",
+    { workloadUrn: z.string(), releaseUrn: z.string() },
+    async ({ workloadUrn, releaseUrn }) => {
+      try {
+        const plan = await engine.deployments.planRelease(
+          AUTH,
+          workloadUrn as never,
+          releaseUrn as never,
+        );
+        return text(plan);
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
+    "apply_release",
+    "Point a workload's traffic at a release (100%). Recomputes the plan, refuses when blocked, audits the traffic move with any irreversibility reasons. Plan first with plan_release — an irreversible apply cannot be undone.",
+    { workloadUrn: z.string(), releaseUrn: z.string() },
+    async ({ workloadUrn, releaseUrn }) => {
+      try {
+        const applied = await engine.deployments.applyRelease(
+          AUTH,
+          project.id,
+          workloadUrn as never,
+          releaseUrn as never,
+        );
+        return text({
+          applied: applied.plan.targetLabel,
+          kind: applied.plan.kind,
+          irreversible: applied.plan.irreversible,
+          irreversibleReasons: applied.plan.irreversibleReasons,
+          sideEffects: applied.plan.sideEffects,
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
+  server.tool(
+    "set_env_var",
+    "Set or remove ONE plaintext env var on a workload. Preserves every other value byte-for-byte, including secrets and provider references; keys whose value cannot be read back are refused — those are set in the provider dashboard. If the result says deployed=false the change is saved but NOT serving yet (the provider needs a separate deploy) — tell the user.",
+    {
+      workloadUrn: z.string(),
+      key: z.string(),
+      value: z.string().optional().describe("Omit to remove the key instead."),
+    },
+    async ({ workloadUrn, key, value }) => {
+      try {
+        const outcome = await engine.deployments.setEnvVars(
+          AUTH,
+          project.id,
+          workloadUrn as never,
+          [
+            value === undefined
+              ? { op: "remove", key }
+              : { op: "set", key, value: { kind: "literal", value } },
+          ],
+        );
+        return text({
+          deployed: outcome.deployed,
+          env: outcome.workload.core.env,
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  );
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[mcp] trusplex server ready on stdio");

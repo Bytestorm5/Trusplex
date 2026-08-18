@@ -26,6 +26,7 @@
     "@trusplex/capability-domain-search": "workspace:*",
     "@trusplex/capability-git-transport": "workspace:*",
     "@trusplex/capability-identity-provider": "workspace:*",
+    "@trusplex/capability-service-deployment": "workspace:*",
     "@trusplex/capability-service-status": "workspace:*",
     "@trusplex/capability-tls-certificate": "workspace:*",
     "@trusplex/capability-trademark-search": "workspace:*",

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "Cloudflare connector: dns (full write path) and domain_registration (list/get \u2014 Cloudflare Registrar takes no new registrations by API, and the declaration says so).",
+  "description": "Cloudflare connector: dns (full write path), domain_registration (list/get \u2014 Cloudflare Registrar takes no new registrations by API, and the declaration says so), and service_deployment (Workers: versions, weighted deployments, rollback with pre-apply safety checks, env vars).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -22,6 +22,7 @@
   "dependencies": {
     "@trusplex/capability-dns": "workspace:*",
     "@trusplex/capability-domain-registration": "workspace:*",
+    "@trusplex/capability-service-deployment": "workspace:*",
     "@trusplex/kernel": "workspace:*"
   },
   "devDependencies": {

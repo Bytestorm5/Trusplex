@@ -14,7 +14,9 @@ import {
 } from "@trusplex/kernel";
 import { DNS } from "@trusplex/capability-dns";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
+import { SERVICE_DEPLOYMENT } from "@trusplex/capability-service-deployment";
 import { dnsExtensionDeclarations } from "./dns/extensions.js";
+import { serviceDeploymentExtensionDeclarations } from "./service-deployment/extensions.js";
 
 const TOKEN_PAGE = "https://dash.cloudflare.com/profile/api-tokens";
 
@@ -35,6 +37,9 @@ function createCredentialUrl(
 
   if (capabilities.includes(DNS)) {
     groups.push({ key: "zone", type: "read" }, { key: "dns", type: "edit" });
+  }
+  if (capabilities.includes(SERVICE_DEPLOYMENT)) {
+    groups.push({ key: "workers_scripts", type: "edit" });
   }
   if (capabilities.includes(DOMAIN_REGISTRATION)) {
     manualSteps.push(
@@ -67,11 +72,12 @@ function createCredentialUrl(
 export const cloudflareManifest: ConnectorManifest = {
   id: asConnectorId("cloudflare"),
   displayName: "Cloudflare",
-  capabilities: [DNS, DOMAIN_REGISTRATION],
+  capabilities: [DNS, DOMAIN_REGISTRATION, SERVICE_DEPLOYMENT],
   linkedWrites: [],
   extensions: {
     [DNS]: dnsExtensionDeclarations,
     [DOMAIN_REGISTRATION]: [],
+    [SERVICE_DEPLOYMENT]: serviceDeploymentExtensionDeclarations,
   },
   credentialKinds: ["api_token", "email_key"],
   credentialLabels: {
@@ -88,7 +94,7 @@ export const cloudflareManifest: ConnectorManifest = {
   ],
   catalog: {
     description:
-      "DNS zones and records with the full write path, plus visibility into domains held at Cloudflare Registrar. Registrar takes no new registrations by API — the declaration says so.",
+      "DNS zones and records with the full write path, visibility into domains held at Cloudflare Registrar, and Workers deployments — versions, traffic, rollback with pre-apply safety checks, env vars.",
     vendorUrl: "https://www.cloudflare.com",
     icon: "cloudflare",
     docsUrl:

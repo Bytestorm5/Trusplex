@@ -133,6 +133,74 @@ export async function dnsEditAction(data: FormData): Promise<void> {
   redirect(back);
 }
 
+// ── Deployments ──────────────────────────────────────────────────────
+
+/**
+ * Point a workload's traffic at a release. The engine recomputes the plan
+ * before writing — blockers refuse, irreversibility lands in the audit
+ * note — so a confirm dialog that went stale cannot decide the write.
+ */
+export async function applyReleaseAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const project = eng.defaultProject();
+  const workloadUrn = str(data, "workloadUrn");
+  const back = `/deployments/workload?urn=${encodeURIComponent(workloadUrn)}`;
+  try {
+    await eng.deployments.applyRelease(
+      auth,
+      project.id,
+      workloadUrn as never,
+      str(data, "releaseUrn") as never,
+    );
+  } catch (error) {
+    backWithError(back, error);
+  }
+  revalidatePath("/deployments");
+  redirect(back);
+}
+
+/** Set or remove one plaintext env var (capability spec §6.1: plaintext-only). */
+export async function deploymentEnvAction(data: FormData): Promise<void> {
+  const { auth } = await requireUser();
+  const eng = await engine();
+  const project = eng.defaultProject();
+  const workloadUrn = str(data, "workloadUrn");
+  const back = `/deployments/workload?urn=${encodeURIComponent(workloadUrn)}`;
+  try {
+    const op = str(data, "op");
+    const key = str(data, "key");
+    const outcome = await eng.deployments.setEnvVars(
+      auth,
+      project.id,
+      workloadUrn as never,
+      [
+        op === "remove"
+          ? { op: "remove", key }
+          : {
+              op: "set",
+              key,
+              // Deliberately un-trimmed: env values may end in whitespace.
+              value: { kind: "literal", value: String(data.get("value") ?? "") },
+            },
+      ],
+    );
+    if (!outcome.deployed) {
+      // §6.1 rule 4: saved but not serving is a drift state, not a success.
+      redirect(
+        `${back}&notice=${encodeURIComponent(
+          "Saved, but not serving yet — this provider needs a separate deploy before the new values ship.",
+        )}`,
+      );
+    }
+  } catch (error) {
+    if (isRedirect(error)) throw error;
+    backWithError(back, error);
+  }
+  revalidatePath("/deployments");
+  redirect(back);
+}
+
 /**
  * Apply the email wizard. The engine recomputes the plan from the live
  * zone before writing, so a preview that went stale cannot decide writes;

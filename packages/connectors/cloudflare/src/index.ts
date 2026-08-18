@@ -17,11 +17,13 @@ import {
 } from "@trusplex/kernel";
 import { DNS } from "@trusplex/capability-dns";
 import { DOMAIN_REGISTRATION } from "@trusplex/capability-domain-registration";
+import { SERVICE_DEPLOYMENT } from "@trusplex/capability-service-deployment";
 import { CloudflareClient } from "./core/client.js";
 import { CloudflareStatusSource } from "./core/status.js";
 import { identifyAccount } from "./core/identify.js";
 import { CloudflareDns } from "./dns/index.js";
 import { CloudflareDomainRegistration } from "./domain-registration/index.js";
+import { CloudflareServiceDeployment } from "./service-deployment/index.js";
 import { cloudflareManifest } from "./manifest.js";
 
 class CloudflareInstance implements ConnectorInstance {
@@ -29,6 +31,7 @@ class CloudflareInstance implements ConnectorInstance {
   readonly accountId;
   private readonly dns: CloudflareDns;
   private readonly registration: CloudflareDomainRegistration;
+  private readonly deployments: CloudflareServiceDeployment;
   private readonly client: CloudflareClient;
   private readonly statusSource: CloudflareStatusSource;
   private fingerprint: string | null | undefined;
@@ -39,6 +42,11 @@ class CloudflareInstance implements ConnectorInstance {
     this.statusSource = new CloudflareStatusSource(ctx);
     this.dns = new CloudflareDns(ctx, this.client, this.statusSource);
     this.registration = new CloudflareDomainRegistration(ctx, this.client);
+    this.deployments = new CloudflareServiceDeployment(
+      ctx,
+      this.client,
+      this.statusSource,
+    );
   }
 
   async identify(): Promise<string | null> {
@@ -52,6 +60,7 @@ class CloudflareInstance implements ConnectorInstance {
     if (capability === DNS) return this.dns.declaration();
     if (capability === DOMAIN_REGISTRATION)
       return this.registration.declaration();
+    if (capability === SERVICE_DEPLOYMENT) return this.deployments.declaration();
     throw new UnsupportedError(
       `cloudflare does not implement capability ${capability}`,
     );
@@ -60,6 +69,7 @@ class CloudflareInstance implements ConnectorInstance {
   capability(capability: Capability): unknown {
     if (capability === DNS) return this.dns;
     if (capability === DOMAIN_REGISTRATION) return this.registration;
+    if (capability === SERVICE_DEPLOYMENT) return this.deployments;
     return null;
   }
 

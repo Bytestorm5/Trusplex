@@ -7,6 +7,10 @@
 
 import { describe, expect, it } from "vitest";
 import { DNS, type DnsCapability } from "@trusplex/capability-dns";
+import {
+  SERVICE_DEPLOYMENT,
+  type ServiceDeploymentCapability,
+} from "@trusplex/capability-service-deployment";
 import { parseUrn } from "@trusplex/kernel";
 import cloudflare from "../src/index.js";
 import { FakeCloudflare, loadDataset } from "./fake-cloudflare.js";
@@ -72,6 +76,23 @@ describe("multi-instance isolation", () => {
 
     // A cannot execute a URN minted for B (spec §7.3).
     await expect(dnsA.listRecords(zoneB!.urn)).rejects.toThrow(
+      /refusing cross-account execution/,
+    );
+
+    // Deployments isolate the same way: each account sees only its own
+    // Workers, and a workload URN minted for B cannot execute against A.
+    const deployA = a.capability(SERVICE_DEPLOYMENT) as ServiceDeploymentCapability;
+    const deployB = b.capability(SERVICE_DEPLOYMENT) as ServiceDeploymentCapability;
+    const [workloadsA, workloadsB] = await Promise.all([
+      deployA.listWorkloads(),
+      deployB.listWorkloads(),
+    ]);
+    expect(workloadsA.map((w) => w.core.name).sort()).toEqual([
+      "api-worker",
+      "queue-worker",
+    ]);
+    expect(workloadsB.map((w) => w.core.name)).toEqual(["hobby-worker"]);
+    await expect(deployA.getWorkload(workloadsB[0]!.urn)).rejects.toThrow(
       /refusing cross-account execution/,
     );
 

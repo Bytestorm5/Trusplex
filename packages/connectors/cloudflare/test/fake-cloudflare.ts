@@ -7,11 +7,37 @@
 import { readFileSync } from "node:fs";
 import type { FetchLike } from "@trusplex/kernel";
 
+interface WorkersDataset {
+  scripts: Array<Record<string, unknown> & { id: string }>;
+  /**
+   * Per-script settings. secret_text bindings CARRY their text here; the
+   * fake strips it on GET (write-only, like the real API) and uses it for
+   * inherit-on-PATCH semantics.
+   */
+  settings: Record<string, Record<string, unknown> & { bindings?: FakeBinding[] }>;
+  versions: Record<string, Array<Record<string, unknown> & { id: string; number: number }>>;
+  /** Newest first, like the real API. */
+  deployments: Record<string, FakeDeployment[]>;
+  domains: Array<Record<string, unknown> & { hostname: string; service: string }>;
+  kvNamespaces: Array<{ id: string; title?: string }>;
+  d1Databases: Array<{ uuid: string; name?: string }>;
+}
+
+type FakeBinding = Record<string, unknown> & { type: string; name: string };
+
+interface FakeDeployment {
+  id: string;
+  strategy: string;
+  versions: Array<{ version_id: string; percentage: number }>;
+  [key: string]: unknown;
+}
+
 interface Dataset {
   accounts: Array<{ id: string; name: string }>;
   zones: Array<Record<string, unknown> & { id: string; name: string }>;
   records: Record<string, Array<Record<string, unknown> & { id: string }>>;
   registrarDomains: Array<Record<string, unknown> & { name: string }>;
+  workers?: WorkersDataset;
 }
 
 export function loadDataset(name: "acme" | "personal"): Dataset {
@@ -216,6 +242,9 @@ export class FakeCloudflare {
       }
     }
 
+    const workersResponse = this.routeWorkers(method, path, data, body);
+    if (workersResponse) return workersResponse;
+
     // /accounts/:accountId/registrar/domains[/:domain]
     const registrar = path.match(
       /^\/accounts\/([^/]+)\/registrar\/domains(?:\/([^/]+))?$/,
@@ -238,6 +267,145 @@ export class FakeCloudflare {
           }
           return ok(found);
         }
+      }
+    }
+
+    return fail(404, 7000, `No route for ${method} ${path}`);
+  }
+
+  /** Workers control-plane routes: scripts, settings, versions, deployments, domains, KV, D1. */
+  private routeWorkers(
+    method: string,
+    path: string,
+    data: Dataset,
+    body: Record<string, unknown> | undefined,
+  ): Response | null {
+    const accountScoped = path.match(/^\/accounts\/([^/]+)\/(workers|storage|d1)\/(.*)$/);
+    if (!accountScoped) return null;
+    const [, accountId, section, rest] = accountScoped;
+    if (!data.accounts.some((a) => a.id === accountId)) {
+      return fail(403, 9109, "Unauthorized to access requested resource");
+    }
+    const workers = data.workers;
+    if (!workers) return fail(404, 7000, `No route for ${method} ${path}`);
+
+    if (section === "storage" && rest === "kv/namespaces" && method === "GET") {
+      return ok(workers.kvNamespaces, page(workers.kvNamespaces));
+    }
+    if (section === "d1" && rest === "database" && method === "GET") {
+      return ok(workers.d1Databases, page(workers.d1Databases));
+    }
+    if (section !== "workers") return fail(404, 7000, `No route for ${method} ${path}`);
+
+    if (rest === "scripts" && method === "GET") {
+      return ok(workers.scripts, page(workers.scripts));
+    }
+    if (rest === "domains" && method === "GET") {
+      return ok(workers.domains, page(workers.domains));
+    }
+
+    const script = rest!.match(/^scripts\/([^/]+)\/(settings|versions|deployments)$/);
+    if (!script) return fail(404, 7000, `No route for ${method} ${path}`);
+    const [, scriptName, leaf] = script;
+    if (!workers.scripts.some((s) => s.id === scriptName)) {
+      return fail(404, 10007, "workers.api.error.script_not_found");
+    }
+
+    if (leaf === "settings") {
+      const settings = workers.settings[scriptName!] ?? { bindings: [] };
+      if (method === "GET") {
+        // secret_text values are write-only: present in the dataset, never served.
+        return ok({
+          ...settings,
+          bindings: (settings.bindings ?? []).map((binding) =>
+            binding.type === "secret_text"
+              ? { ...binding, text: undefined }
+              : binding,
+          ),
+        });
+      }
+      if (method === "PATCH") {
+        const incoming = (body?.["bindings"] as FakeBinding[] | undefined) ?? [];
+        const stored = settings.bindings ?? [];
+        const next: FakeBinding[] = [];
+        for (const binding of incoming) {
+          if (binding.type === "secret_text" && binding["text"] === undefined) {
+            // Inherit semantics: a secret sent without a value keeps the
+            // stored one; a secret that never existed cannot be inherited.
+            const existing = stored.find(
+              (b) => b.type === "secret_text" && b.name === binding.name,
+            );
+            if (!existing) {
+              return fail(
+                400,
+                10021,
+                `binding ${binding.name} has no value to inherit`,
+              );
+            }
+            next.push({ ...binding, text: existing["text"] });
+          } else {
+            next.push(binding);
+          }
+        }
+        workers.settings[scriptName!] = { ...settings, bindings: next };
+        return ok({
+          ...workers.settings[scriptName!],
+          bindings: next.map((binding) =>
+            binding.type === "secret_text"
+              ? { ...binding, text: undefined }
+              : binding,
+          ),
+        });
+      }
+    }
+
+    if (leaf === "versions" && method === "GET") {
+      return ok({ items: workers.versions[scriptName!] ?? [] });
+    }
+
+    if (leaf === "deployments") {
+      const deployments = workers.deployments[scriptName!] ?? [];
+      if (method === "GET") return ok({ deployments });
+      if (method === "POST") {
+        const versions = workers.versions[scriptName!] ?? [];
+        const requested =
+          (body?.["versions"] as Array<{ version_id: string; percentage: number }> | undefined) ?? [];
+        const targets = requested.map((entry) =>
+          versions.find((v) => v.id === entry.version_id),
+        );
+        if (targets.some((t) => t === undefined)) {
+          return fail(404, 10215, "workers.api.error.version_not_found");
+        }
+        // The real API refuses rollback across a deployed version that
+        // changed Durable Object migrations — the fake enforces it too, so
+        // a connector that skipped its own pre-check still fails loudly.
+        const deployedIds = new Set(
+          deployments.flatMap((d) => d.versions.map((v) => v.version_id)),
+        );
+        const minTarget = Math.min(...targets.map((t) => t!.number));
+        const boundary = versions.find(
+          (v) =>
+            v.number > minTarget &&
+            deployedIds.has(v.id) &&
+            v["migrations"] != null &&
+            Object.keys(v["migrations"] as object).length > 0,
+        );
+        if (boundary) {
+          return fail(
+            409,
+            10220,
+            "workers.api.error.rollback_blocked_durable_object_migrations",
+          );
+        }
+        const created: FakeDeployment = {
+          id: (nextId++).toString(16).padStart(32, "0"),
+          strategy: String(body?.["strategy"] ?? "percentage"),
+          versions: requested,
+          source: "api",
+        };
+        deployments.unshift(created);
+        workers.deployments[scriptName!] = deployments;
+        return ok(created);
       }
     }
 

@@ -50,6 +50,7 @@ import { AccountService } from "./accounts.js";
 import { BindingService, type ProjectRow } from "./bindings.js";
 import { AuditLog } from "./audit.js";
 import { DnsService } from "./dns.js";
+import { DeploymentsService } from "./deployments.js";
 import { WizardService } from "./wizards.js";
 import { GitService } from "./git.js";
 import {
@@ -125,6 +126,7 @@ export class TrusplexEngine {
   readonly bindings: BindingService;
   readonly audit: AuditLog;
   readonly dns: DnsService;
+  readonly deployments: DeploymentsService;
   readonly wizards: WizardService;
   readonly git: GitService;
   readonly search: SearchService;
@@ -140,6 +142,7 @@ export class TrusplexEngine {
     bindings: BindingService;
     audit: AuditLog;
     dns: DnsService;
+    deployments: DeploymentsService;
     wizards: WizardService;
     git: GitService;
     search: SearchService;
@@ -154,6 +157,7 @@ export class TrusplexEngine {
     this.bindings = options.bindings;
     this.audit = options.audit;
     this.dns = options.dns;
+    this.deployments = options.deployments;
     this.wizards = options.wizards;
     this.git = options.git;
     this.search = options.search;
@@ -226,6 +230,14 @@ export async function createEngine(
     bindings,
     audit,
     store,
+    authorizer: auth,
+  });
+
+  const deployments = new DeploymentsService({
+    accounts,
+    pool,
+    bindings,
+    audit,
     authorizer: auth,
   });
 
@@ -332,6 +344,7 @@ export async function createEngine(
     bindings,
     audit,
     dns,
+    deployments,
     wizards,
     git,
     search,

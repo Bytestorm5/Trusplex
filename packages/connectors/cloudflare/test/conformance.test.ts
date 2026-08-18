@@ -6,6 +6,7 @@
 
 import { runDnsConformance } from "@trusplex/capability-dns/testing";
 import { runDomainRegistrationConformance } from "@trusplex/capability-domain-registration/testing";
+import { runServiceDeploymentConformance } from "@trusplex/capability-service-deployment/testing";
 import { asAccountId, asCapability, makeUrn } from "@trusplex/kernel";
 import cloudflare from "../src/index.js";
 import { FakeCloudflare, loadDataset } from "./fake-cloudflare.js";
@@ -41,5 +42,24 @@ runDomainRegistrationConformance("cloudflare (recorded fixtures)", {
   make: async () => ({
     instance: makeInstance(),
     heldDomain: "example.com",
+  }),
+});
+
+runServiceDeploymentConformance("cloudflare (recorded fixtures)", {
+  make: async () => ({
+    instance: makeInstance(),
+    workloadName: "api-worker",
+    // api-worker's env holds a secret_text binding — the unreadable value
+    // the §6.1 preservation test bites on.
+    envWorkloadName: "api-worker",
+    cleanReleaseLabel: "v2",
+    // v1 references a deleted KV namespace: blocked in the plan, refused on apply.
+    blockedReleaseLabel: "v1",
+    ghostWorkloadUrn: makeUrn({
+      accountId: asAccountId("acct_01acme"),
+      capability: asCapability("service_deployment"),
+      resourceType: "workload",
+      providerResourceId: "no-such-worker",
+    }),
   }),
 });

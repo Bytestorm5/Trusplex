@@ -28,6 +28,13 @@ export {
 } from "./git.js";
 export type { AuditEventRow } from "./audit.js";
 export type { DnsEdit, DnsChangeRow, ZoneWithAccount } from "./dns.js";
+export type {
+  DeploymentAccountSummary,
+  WorkloadWithAccount,
+  WorkloadDetail,
+  ReleaseApplied,
+  EnvEditOutcome,
+} from "./deployments.js";
 export {
   DNS_WIZARDS,
   EMAIL_SETUP,

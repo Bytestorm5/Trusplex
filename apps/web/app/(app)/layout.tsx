@@ -6,6 +6,7 @@ import {
   FolderGit2,
   Globe,
   LayoutDashboard,
+  Rocket,
   ScrollText,
   Search,
   Users,
@@ -31,6 +32,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       needs: "trusplex.domains.search",
     },
     { label: "DNS", href: "/dns", icon: <Globe {...ICON} />, needs: "trusplex.dns.read" },
+    {
+      label: "Deployments",
+      href: "/deployments",
+      icon: <Rocket {...ICON} />,
+      needs: "trusplex.deployments.read",
+    },
     {
       label: "Projects",
       href: "/projects",

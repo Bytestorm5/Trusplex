@@ -44,6 +44,58 @@ import {
   type TrademarkScreenCore,
   type TrademarkSearchCapability,
 } from "@trusplex/capability-trademark-search";
+import {
+  DEPLOYMENT_DECLARATIONS,
+  DEPLOYMENT_FEATURES,
+  RollbackBlockedError,
+  SERVICE_DEPLOYMENT,
+  envValueKindFeature,
+  kindFeature,
+  runtimeContractFeature,
+  sourceInputFeature,
+  type EnvVarEdit,
+  type EnvVarValue,
+  type EnvWriteResult,
+  type ReleaseCore,
+  type ReleasePlan,
+  type ServiceDeploymentCapability,
+  type WorkloadCore,
+} from "@trusplex/capability-service-deployment";
+
+export interface FakeRelease {
+  id: string;
+  label: string;
+  /** Non-null → planRelease reports this blocker and apply refuses. */
+  blocked: string | null;
+  /** Non-null → the plan flags irreversibility with this reason. */
+  irreversibleReason: string | null;
+}
+
+export interface FakeWorkload {
+  releases: FakeRelease[];
+  activeReleaseId: string;
+  env: Map<string, EnvVarValue>;
+  /** §6.1 rule 4: env writes save but do not ship until a separate deploy. */
+  envRequiresDeploy: boolean;
+}
+
+export function makeFakeWorkload(options: {
+  releases: Array<Partial<FakeRelease> & { id: string; label: string }>;
+  activeReleaseId: string;
+  env?: Record<string, EnvVarValue>;
+  envRequiresDeploy?: boolean;
+}): FakeWorkload {
+  return {
+    releases: options.releases.map((release) => ({
+      blocked: null,
+      irreversibleReason: null,
+      ...release,
+    })),
+    activeReleaseId: options.activeReleaseId,
+    env: new Map(Object.entries(options.env ?? {})),
+    envRequiresDeploy: options.envRequiresDeploy ?? false,
+  };
+}
 
 export interface FakeVendorAccount {
   fingerprint: string;
@@ -54,12 +106,18 @@ export interface FakeVendorAccount {
   supportsRegistration: boolean;
   /** Terms this vendor's trademark register reports hits for; null = no trademark capability. */
   trademarkHits: Set<string> | null;
+  /** Deployable workloads by name; empty map = no deployments to show. */
+  workloads: Map<string, FakeWorkload>;
 }
 
 export function makeVendorAccount(
   fingerprint: string,
   zoneNames: string[],
-  options: { supportsRegistration?: boolean; trademarkHits?: string[] } = {},
+  options: {
+    supportsRegistration?: boolean;
+    trademarkHits?: string[];
+    workloads?: Record<string, FakeWorkload>;
+  } = {},
 ): FakeVendorAccount {
   return {
     fingerprint,
@@ -73,6 +131,7 @@ export function makeVendorAccount(
     registered: new Map(),
     supportsRegistration: options.supportsRegistration ?? false,
     trademarkHits: options.trademarkHits ? new Set(options.trademarkHits) : null,
+    workloads: new Map(Object.entries(options.workloads ?? {})),
   };
 }
 
@@ -86,9 +145,14 @@ export class FakeVendor {
     const manifest = {
       id: connectorId,
       displayName: "Fake Vendor",
-      capabilities: [DNS, DOMAIN_REGISTRATION, TRADEMARK_SEARCH],
+      capabilities: [DNS, DOMAIN_REGISTRATION, TRADEMARK_SEARCH, SERVICE_DEPLOYMENT],
       linkedWrites: [],
-      extensions: { [DNS]: [], [DOMAIN_REGISTRATION]: [], [TRADEMARK_SEARCH]: [] },
+      extensions: {
+        [DNS]: [],
+        [DOMAIN_REGISTRATION]: [],
+        [TRADEMARK_SEARCH]: [],
+        [SERVICE_DEPLOYMENT]: [],
+      },
       credentialKinds: ["api_token" as const],
     };
 
@@ -112,7 +176,8 @@ class FakeInstance
     ConnectorInstance,
     DnsCapability,
     DomainRegistrationCapability,
-    TrademarkSearchCapability
+    TrademarkSearchCapability,
+    ServiceDeploymentCapability
 {
   readonly connectorId;
   readonly accountId;
@@ -163,6 +228,30 @@ class FakeInstance
         limits: {},
       };
     }
+    if (capability === SERVICE_DEPLOYMENT) {
+      return {
+        capability: SERVICE_DEPLOYMENT,
+        supports: [
+          DEPLOYMENT_FEATURES.workloadList,
+          DEPLOYMENT_FEATURES.workloadGet,
+          DEPLOYMENT_FEATURES.releaseList,
+          DEPLOYMENT_FEATURES.releasePlan,
+          DEPLOYMENT_FEATURES.releaseApply,
+          DEPLOYMENT_FEATURES.envRead,
+          DEPLOYMENT_FEATURES.envWrite,
+          kindFeature("web"),
+          runtimeContractFeature("http_server"),
+          sourceInputFeature("dockerfile"),
+          envValueKindFeature("literal"),
+          envValueKindFeature("write_only"),
+        ],
+        limits: {
+          [DEPLOYMENT_DECLARATIONS.deployGranularity]: "workload",
+          [DEPLOYMENT_DECLARATIONS.releaseModel]: "pointer",
+          [DEPLOYMENT_DECLARATIONS.regionsModel]: "single",
+        },
+      };
+    }
     throw new UnsupportedError(`no ${capability}`);
   }
 
@@ -170,7 +259,11 @@ class FakeInstance
     if (capability === TRADEMARK_SEARCH) {
       return this.data.trademarkHits !== null ? this : null;
     }
-    return capability === DNS || capability === DOMAIN_REGISTRATION ? this : null;
+    return capability === DNS ||
+      capability === DOMAIN_REGISTRATION ||
+      capability === SERVICE_DEPLOYMENT
+      ? this
+      : null;
   }
 
   // ── dns ───────────────────────────────────────────────────────────
@@ -315,6 +408,98 @@ class FakeInstance
     return this.domainResource(next);
   }
 
+  // ── service_deployment ────────────────────────────────────────────
+
+  async listWorkloads(): Promise<Resource<WorkloadCore>[]> {
+    return [...this.data.workloads.keys()].map((name) =>
+      this.workloadResource(name),
+    );
+  }
+
+  async getWorkload(workload: ResourceUrn): Promise<Resource<WorkloadCore>> {
+    return this.workloadResource(this.workloadNameOf(workload));
+  }
+
+  async listReleases(workload: ResourceUrn): Promise<Resource<ReleaseCore>[]> {
+    const name = this.workloadNameOf(workload);
+    const data = this.data.workloads.get(name)!;
+    return data.releases.map((release) => ({
+      urn: makeUrn({
+        accountId: this.ctx.accountId,
+        capability: SERVICE_DEPLOYMENT,
+        resourceType: "release",
+        providerResourceId: `${name}/${release.id}`,
+      }),
+      core: {
+        label: release.label,
+        createdAt: null,
+        author: null,
+        message: null,
+        trafficPercent: release.id === data.activeReleaseId ? 100 : 0,
+      },
+      ext: {},
+      raw: { fake: true },
+      meta: this.meta(),
+    }));
+  }
+
+  async planRelease(
+    workload: ResourceUrn,
+    target: ResourceUrn,
+  ): Promise<ReleasePlan> {
+    const { data, release, active } = this.releaseOf(workload, target);
+    return {
+      kind:
+        data.releases.indexOf(release) >= data.releases.indexOf(active)
+          ? "promote"
+          : "rollback",
+      targetLabel: release.label,
+      summary: [`traffic: ${active.label} 100% → ${release.label} 100%`],
+      irreversible: release.irreversibleReason !== null,
+      irreversibleReasons:
+        release.irreversibleReason !== null ? [release.irreversibleReason] : [],
+      blockers: release.blocked !== null ? [release.blocked] : [],
+      sideEffects: [],
+    };
+  }
+
+  async applyRelease(
+    workload: ResourceUrn,
+    target: ResourceUrn,
+  ): Promise<Resource<WorkloadCore>> {
+    const { data, release } = this.releaseOf(workload, target);
+    if (release.blocked !== null) {
+      throw new RollbackBlockedError(release.blocked, [release.blocked]);
+    }
+    data.activeReleaseId = release.id;
+    return this.getWorkload(workload);
+  }
+
+  async setEnvVars(
+    workload: ResourceUrn,
+    edits: EnvVarEdit[],
+  ): Promise<EnvWriteResult> {
+    const name = this.workloadNameOf(workload);
+    const data = this.data.workloads.get(name)!;
+    for (const edit of edits) {
+      const existing = data.env.get(edit.key);
+      if (existing && existing.kind !== "literal") {
+        throw new ValidationError(`${edit.key} is not readable — not touching it`);
+      }
+      if (edit.op === "set") {
+        data.env.set(edit.key, edit.value);
+      } else {
+        if (!data.env.delete(edit.key)) {
+          throw new NotFoundError(`no env var ${edit.key}`);
+        }
+      }
+    }
+    return {
+      workload: await this.getWorkload(workload),
+      deployed: !data.envRequiresDeploy,
+    };
+  }
+
   // ── trademark_search ──────────────────────────────────────────────
 
   async screen(query: TrademarkQuery): Promise<Resource<TrademarkScreenCore>> {
@@ -410,6 +595,51 @@ class FakeInstance
       raw: { fake: true },
       meta: this.meta(),
     };
+  }
+
+  private workloadResource(name: string): Resource<WorkloadCore> {
+    const data = this.data.workloads.get(name);
+    if (!data) throw new NotFoundError(`no workload ${name}`);
+    return {
+      urn: makeUrn({
+        accountId: this.ctx.accountId,
+        capability: SERVICE_DEPLOYMENT,
+        resourceType: "workload",
+        providerResourceId: name,
+      }),
+      core: {
+        name,
+        kind: "web",
+        runtimeContract: "http_server",
+        source: { type: "dockerfile", registry: null, builder: null, ref: null },
+        resources: { cpu: null, memoryMb: null, instanceClass: null },
+        env: [...data.env.entries()].map(([key, value]) => ({ key, value })),
+        health: { path: null, port: null, timeoutSeconds: null },
+        domains: [],
+      },
+      ext: {},
+      raw: { fake: true },
+      meta: this.meta(),
+    };
+  }
+
+  private workloadNameOf(urn: ResourceUrn): string {
+    const parsed = this.parseOwn(urn);
+    if (!this.data.workloads.has(parsed.providerResourceId)) {
+      throw new NotFoundError(`no workload ${parsed.providerResourceId}`);
+    }
+    return parsed.providerResourceId;
+  }
+
+  private releaseOf(workloadUrn: ResourceUrn, targetUrn: ResourceUrn) {
+    const name = this.workloadNameOf(workloadUrn);
+    const data = this.data.workloads.get(name)!;
+    const parsed = this.parseOwn(targetUrn);
+    const releaseId = parsed.providerResourceId.slice(name.length + 1);
+    const release = data.releases.find((r) => r.id === releaseId);
+    if (!release) throw new NotFoundError(`no release ${releaseId}`);
+    const active = data.releases.find((r) => r.id === data.activeReleaseId)!;
+    return { data, release, active };
   }
 
   private zoneOf(urn: ResourceUrn) {

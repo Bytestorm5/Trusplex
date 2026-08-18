@@ -1,5 +1,10 @@
 {
-  "accounts": [{ "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }],
+  "accounts": [
+    {
+      "id": "023e105f4ecef8ad9ca31a8372d0c353",
+      "name": "Acme Corp"
+    }
+  ],
   "zones": [
     {
       "id": "9de4eb694c380d79845d35cd939cc7a7",
@@ -7,8 +12,14 @@
       "status": "active",
       "paused": false,
       "type": "full",
-      "name_servers": ["ada.ns.cloudflare.com", "rudy.ns.cloudflare.com"],
-      "account": { "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }
+      "name_servers": [
+        "ada.ns.cloudflare.com",
+        "rudy.ns.cloudflare.com"
+      ],
+      "account": {
+        "id": "023e105f4ecef8ad9ca31a8372d0c353",
+        "name": "Acme Corp"
+      }
     },
     {
       "id": "b1c9c2fa4d20b23cb54390e841c3e1f0",
@@ -17,7 +28,10 @@
       "paused": false,
       "type": "full",
       "name_servers": [],
-      "account": { "id": "023e105f4ecef8ad9ca31a8372d0c353", "name": "Acme Corp" }
+      "account": {
+        "id": "023e105f4ecef8ad9ca31a8372d0c353",
+        "name": "Acme Corp"
+      }
     }
   ],
   "records": {
@@ -48,7 +62,9 @@
         "proxied": true,
         "ttl": 1,
         "comment": "primary site",
-        "tags": ["team:web"],
+        "tags": [
+          "team:web"
+        ],
         "created_on": "2025-01-14T00:00:00Z",
         "modified_on": "2025-01-14T00:00:00Z"
       },
@@ -95,7 +111,361 @@
       "locked": true,
       "current_registrar": "Cloudflare",
       "status": "active",
-      "name_servers": ["ada.ns.cloudflare.com", "rudy.ns.cloudflare.com"]
+      "name_servers": [
+        "ada.ns.cloudflare.com",
+        "rudy.ns.cloudflare.com"
+      ]
     }
-  ]
+  ],
+  "workers": {
+    "scripts": [
+      {
+        "id": "api-worker",
+        "created_on": "2026-02-03T09:00:00Z",
+        "modified_on": "2026-07-29T16:20:00Z",
+        "handlers": [
+          "fetch"
+        ],
+        "usage_model": "standard",
+        "logpush": false
+      },
+      {
+        "id": "queue-worker",
+        "created_on": "2026-03-11T10:00:00Z",
+        "modified_on": "2026-08-01T08:05:00Z",
+        "handlers": [
+          "scheduled"
+        ],
+        "usage_model": "standard",
+        "logpush": false
+      }
+    ],
+    "settings": {
+      "api-worker": {
+        "bindings": [
+          {
+            "type": "plain_text",
+            "name": "API_URL",
+            "text": "https://api.example.com"
+          },
+          {
+            "type": "secret_text",
+            "name": "API_KEY",
+            "text": "s3cr3t-fixture-value"
+          },
+          {
+            "type": "kv_namespace",
+            "name": "CACHE",
+            "namespace_id": "kv_cache_alpha"
+          },
+          {
+            "type": "d1",
+            "name": "DB",
+            "id": "d1_app_alpha"
+          },
+          {
+            "type": "durable_object_namespace",
+            "name": "SESSIONS",
+            "class_name": "SessionStore"
+          }
+        ],
+        "compatibility_date": "2026-05-01",
+        "containers": [
+          {
+            "class_name": "RenderJob",
+            "image": "registry.cloudflare.com/acme/render-job:v3",
+            "max_instances": 5,
+            "instance_type": "basic"
+          }
+        ]
+      },
+      "queue-worker": {
+        "bindings": [
+          {
+            "type": "plain_text",
+            "name": "MODE",
+            "text": "nightly"
+          },
+          {
+            "type": "durable_object_namespace",
+            "name": "BATCHER",
+            "class_name": "ReportBatcher"
+          }
+        ],
+        "compatibility_date": "2026-03-12"
+      }
+    },
+    "versions": {
+      "api-worker": [
+        {
+          "id": "ver_api_00000000000000000000000001",
+          "number": 1,
+          "metadata": {
+            "created_on": "2026-06-02T11:00:00Z",
+            "author_email": "dev@acme.example",
+            "source": "wrangler"
+          },
+          "annotations": {
+            "workers/message": "initial cutover"
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "API_URL",
+                "text": "https://api.example.com"
+              },
+              {
+                "type": "kv_namespace",
+                "name": "CACHE",
+                "namespace_id": "kv_ghost_deleted"
+              }
+            ]
+          }
+        },
+        {
+          "id": "ver_api_00000000000000000000000002",
+          "number": 2,
+          "metadata": {
+            "created_on": "2026-07-10T09:30:00Z",
+            "author_email": "dev@acme.example",
+            "source": "wrangler"
+          },
+          "annotations": {
+            "workers/message": "fix cache key scheme"
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "API_URL",
+                "text": "https://api.example.com"
+              },
+              {
+                "type": "kv_namespace",
+                "name": "CACHE",
+                "namespace_id": "kv_cache_alpha"
+              },
+              {
+                "type": "d1",
+                "name": "DB",
+                "id": "d1_app_alpha"
+              }
+            ]
+          }
+        },
+        {
+          "id": "ver_api_00000000000000000000000003",
+          "number": 3,
+          "metadata": {
+            "created_on": "2026-07-29T16:20:00Z",
+            "author_email": "ci@acme.example",
+            "source": "api"
+          },
+          "annotations": {
+            "workers/message": "session store tuning"
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "API_URL",
+                "text": "https://api.example.com"
+              },
+              {
+                "type": "kv_namespace",
+                "name": "CACHE",
+                "namespace_id": "kv_cache_alpha"
+              },
+              {
+                "type": "d1",
+                "name": "DB",
+                "id": "d1_app_alpha"
+              }
+            ]
+          }
+        }
+      ],
+      "queue-worker": [
+        {
+          "id": "ver_q_000000000000000000000000001",
+          "number": 1,
+          "metadata": {
+            "created_on": "2026-03-11T10:00:00Z",
+            "author_email": "dev@acme.example",
+            "source": "wrangler"
+          },
+          "annotations": {
+            "workers/message": "nightly report job"
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "MODE",
+                "text": "nightly"
+              }
+            ]
+          }
+        },
+        {
+          "id": "ver_q_000000000000000000000000002",
+          "number": 2,
+          "metadata": {
+            "created_on": "2026-06-20T14:00:00Z",
+            "author_email": "dev@acme.example",
+            "source": "wrangler"
+          },
+          "annotations": {
+            "workers/message": "introduce ReportBatcher Durable Object"
+          },
+          "migrations": {
+            "new_classes": [
+              "ReportBatcher"
+            ]
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "MODE",
+                "text": "nightly"
+              },
+              {
+                "type": "durable_object_namespace",
+                "name": "BATCHER",
+                "class_name": "ReportBatcher"
+              }
+            ]
+          }
+        },
+        {
+          "id": "ver_q_000000000000000000000000003",
+          "number": 3,
+          "metadata": {
+            "created_on": "2026-08-01T08:05:00Z",
+            "author_email": "ci@acme.example",
+            "source": "api"
+          },
+          "annotations": {
+            "workers/message": "batch size bump"
+          },
+          "resources": {
+            "bindings": [
+              {
+                "type": "plain_text",
+                "name": "MODE",
+                "text": "nightly"
+              },
+              {
+                "type": "durable_object_namespace",
+                "name": "BATCHER",
+                "class_name": "ReportBatcher"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "deployments": {
+      "api-worker": [
+        {
+          "id": "dep_api_0000000000000000000000002",
+          "source": "api",
+          "strategy": "percentage",
+          "versions": [
+            {
+              "version_id": "ver_api_00000000000000000000000003",
+              "percentage": 90
+            },
+            {
+              "version_id": "ver_api_00000000000000000000000002",
+              "percentage": 10
+            }
+          ],
+          "author_email": "ci@acme.example",
+          "created_on": "2026-07-29T16:25:00Z",
+          "annotations": {
+            "workers/message": "canary 90/10"
+          }
+        },
+        {
+          "id": "dep_api_0000000000000000000000001",
+          "source": "wrangler",
+          "strategy": "percentage",
+          "versions": [
+            {
+              "version_id": "ver_api_00000000000000000000000002",
+              "percentage": 100
+            }
+          ],
+          "author_email": "dev@acme.example",
+          "created_on": "2026-07-10T09:35:00Z"
+        }
+      ],
+      "queue-worker": [
+        {
+          "id": "dep_q_00000000000000000000000003",
+          "source": "api",
+          "strategy": "percentage",
+          "versions": [
+            {
+              "version_id": "ver_q_000000000000000000000000003",
+              "percentage": 100
+            }
+          ],
+          "author_email": "ci@acme.example",
+          "created_on": "2026-08-01T08:06:00Z"
+        },
+        {
+          "id": "dep_q_00000000000000000000000002",
+          "source": "wrangler",
+          "strategy": "percentage",
+          "versions": [
+            {
+              "version_id": "ver_q_000000000000000000000000002",
+              "percentage": 100
+            }
+          ],
+          "author_email": "dev@acme.example",
+          "created_on": "2026-06-20T14:05:00Z"
+        },
+        {
+          "id": "dep_q_00000000000000000000000001",
+          "source": "wrangler",
+          "strategy": "percentage",
+          "versions": [
+            {
+              "version_id": "ver_q_000000000000000000000000001",
+              "percentage": 100
+            }
+          ],
+          "author_email": "dev@acme.example",
+          "created_on": "2026-03-11T10:05:00Z"
+        }
+      ]
+    },
+    "domains": [
+      {
+        "id": "wd_000000000000000000000000000001",
+        "hostname": "api.example.com",
+        "service": "api-worker",
+        "environment": "production",
+        "zone_id": "9de4eb694c380d79845d35cd939cc7a7",
+        "zone_name": "example.com"
+      }
+    ],
+    "kvNamespaces": [
+      {
+        "id": "kv_cache_alpha",
+        "title": "cache"
+      }
+    ],
+    "d1Databases": [
+      {
+        "uuid": "d1_app_alpha",
+        "name": "app"
+      }
+    ]
+  }
 }

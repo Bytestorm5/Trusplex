@@ -38,6 +38,13 @@ export const catalog = defineCatalog({
     },
     "trusplex.monitoring.read": { scopes: ["trusplex.org", "trusplex.project"] },
     "trusplex.monitoring.write": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.deployments.read": { scopes: ["trusplex.org", "trusplex.project"] },
+    "trusplex.deployments.write": { scopes: ["trusplex.org", "trusplex.project"] },
+    // Moving production traffic; some release moves have no inverse (§5.4).
+    "trusplex.deployments.release": {
+      destructive: true,
+      scopes: ["trusplex.org", "trusplex.project"],
+    },
     "trusplex.audit.read": { scopes: ["trusplex.org"] },
     "trusplex.users.manage": { scopes: ["trusplex.org"] },
     "trusplex.auth.manage": { scopes: ["trusplex.org"] },
@@ -86,12 +93,13 @@ export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
       id: ROLES.operator,
       name: "Operator",
       description:
-        "Day-to-day web operations: DNS, domain search and registration, and the projects repositories are imported into.",
+        "Day-to-day web operations: DNS, domain search and registration, deployments, and the projects repositories are imported into.",
       patterns: [
         "trusplex.dns.*",
         "trusplex.domains.*",
         "trusplex.projects.*",
         "trusplex.monitoring.*",
+        "trusplex.deployments.*",
         "trusplex.accounts.read",
         "trusplex.audit.read",
       ],
@@ -107,6 +115,7 @@ export async function seedRoles(app: AlfizRuntime["app"]): Promise<void> {
         "trusplex.domains.search",
         "trusplex.projects.read",
         "trusplex.monitoring.read",
+        "trusplex.deployments.read",
       ],
     },
   ];
